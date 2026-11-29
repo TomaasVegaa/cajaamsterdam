@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Amsterdam · Caja</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Calistoga&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
+  <script src="js/data.js" defer></script>
+  <script src="js/storage.js" defer></script>
+  <script src="js/charts.js" defer></script>
+  <script src="js/app.js" defer></script>
+</head>
+<body>
+  <!-- Toast notifications -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <!-- ================= LOGIN SCREEN ================= -->
+  <section id="loginScreen" class="login-screen">
+    <div class="login-card">
+      <div class="login-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="5" width="20" height="14" rx="2" />
+            <path d="M2 10h20" />
+            <path d="M6 15h4" />
+          </svg>
+        </div>
+        <h1>Amsterdam</h1>
+        <p>Control de Caja</p>
+      </div>
+
+      <form id="loginForm" novalidate>
+        <div class="form-group">
+          <label for="loginUser" class="form-label">Usuario</label>
+          <input type="text" id="loginUser" class="form-control" placeholder="dueno" autocomplete="username" required />
+        </div>
+        <div class="form-group">
+          <label for="loginPass" class="form-label">Contraseña</label>
+          <input type="password" id="loginPass" class="form-control" placeholder="••••" autocomplete="current-password" required />
+        </div>
+        <div id="loginError" class="form-error hidden" role="alert"></div>
+        <button type="submit" class="btn btn-primary btn-block" style="margin-top: 16px;">
+          Ingresar
+        </button>
+      </form>
+
+      <div class="demo-quick-section">
+        <p class="demo-quick-title">Acceso rápido</p>
+        <div class="demo-quick-grid">
+          <button type="button" class="demo-role-btn demo-role-owner" data-quick-login="dueno">
+            <strong>Dueño</strong>
+            <span>Todas las cajas</span>
+          </button>
+          <button type="button" class="demo-role-btn" data-quick-login="cajero_tuc">
+            <strong>Tucumán</strong>
+            <span>Camila</span>
+          </button>
+          <button type="button" class="demo-role-btn" data-quick-login="cajero_yb">
+            <strong>Yerba Buena</strong>
+            <span>Lucas</span>
+          </button>
+          <button type="button" class="demo-role-btn" data-quick-login="cajero_sgo">
+            <strong>Santiago</strong>
+            <span>Sofía</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ================= APP SHELL ================= -->
+  <div id="appShell" class="app-shell hidden">
+    <!-- Desktop Fixed Sidebar -->
+    <aside class="sidebar" aria-label="Navegación principal">
+      <div class="sidebar-brand">
+        <div class="topbar-brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="5" width="20" height="14" rx="2" />
+            <path d="M2 10h20" />
+          </svg>
+        </div>
+        <div>
+          <h2>Amsterdam</h2>
+          <span>Caja</span>
+        </div>
+      </div>
+
+      <nav id="sidebarNav" class="sidebar-nav"></nav>
+
+      <div class="sidebar-footer">
+        <div class="user-pill">
+          <div id="sidebarAvatar" class="user-avatar">M</div>
+          <div class="user-pill-info">
+            <div id="sidebarUserName" class="user-pill-name">Martín</div>
+            <div id="sidebarUserRole" class="user-pill-role">Dueño</div>
+          </div>
+        </div>
+        <button type="button" id="btnLogoutDesktop" class="btn btn-ghost btn-sm btn-block" style="justify-content:flex-start;">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Salir
+        </button>
+      </div>
+    </aside>
+
+    <!-- Mobile Topbar -->
+    <header class="mobile-topbar">
+      <div class="topbar-brand">
+        <div class="topbar-brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="5" width="20" height="14" rx="2" />
+            <path d="M2 10h20" />
+          </svg>
+        </div>
+        <div style="min-width: 0;">
+          <div class="topbar-title">Amsterdam</div>
+          <span id="mobileUserSubtitle" class="topbar-subtitle">Martín</span>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" id="btnLogoutMobile" class="btn btn-ghost btn-sm" aria-label="Salir">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Dynamic View -->
+    <main id="mainContent" class="main-content"></main>
+
+    <!-- Mobile Bottom Navigation -->
+    <nav id="bottomNav" class="bottom-nav" aria-label="Navegación móvil"></nav>
+  </div>
+
+  <!-- Modal Root -->
+  <div id="modalRoot"></div>
+</body>
+</html>

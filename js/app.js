@@ -1,0 +1,1384 @@
+/* ==========================================================================
+   Amsterdam Love Store — Lógica Principal de la Aplicación
+   ========================================================================== */
+
+const ICONS = {
+  dashboard: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>`,
+  caja: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg>`,
+  arqueos: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`,
+  catalogo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
+  plus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+  minus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
+  arrowUp: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`,
+  arrowDown: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><polyline points="19 12 12 19 5 12"/></svg>`,
+  trash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/></svg>`,
+  close: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`,
+  download: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
+  refresh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`,
+  copy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
+  lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`
+};
+
+const App = {
+  user: null,
+  currentView: 'dashboard',
+  dashBranch: 'all',
+  dashPeriod: '7d',
+  cajaBranch: 'tucuman',
+  cajaTypeFilter: 'all',
+  cajaSearch: '',
+  arqueosBranch: 'all',
+  catalogCategory: 'all',
+  catalogSearch: '',
+  _escHandler: null,
+
+  init() {
+    Store.init();
+    this.bindGlobalEvents();
+
+    const savedUser = Store.getSession();
+    if (savedUser) {
+      this.loginSuccess(savedUser);
+    } else {
+      this.showLogin();
+    }
+  },
+
+  bindGlobalEvents() {
+    document.getElementById('loginForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const username = document.getElementById('loginUser').value.trim().toLowerCase();
+      const password = document.getElementById('loginPass').value.trim();
+      const found = AMSTERDAM_CONFIG.users.find(
+        u => u.username === username && u.password === password
+      );
+      const errEl = document.getElementById('loginError');
+      if (!found) {
+        errEl.textContent = 'Credenciales incorrectas.';
+        errEl.classList.remove('hidden');
+        return;
+      }
+      errEl.classList.add('hidden');
+      this.loginSuccess(found);
+    });
+
+    document.querySelectorAll('[data-quick-login]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const uname = btn.getAttribute('data-quick-login');
+        const user = AMSTERDAM_CONFIG.users.find(u => u.username === uname);
+        if (user) this.loginSuccess(user);
+      });
+    });
+
+    document.getElementById('btnLogoutDesktop').addEventListener('click', () => this.logout());
+    document.getElementById('btnLogoutMobile').addEventListener('click', () => this.logout());
+  },
+
+  showLogin() {
+    document.getElementById('loginScreen').classList.remove('hidden');
+    document.getElementById('appShell').classList.add('hidden');
+  },
+
+  loginSuccess(user) {
+    this.user = user;
+    Store.setSession(user);
+
+    document.getElementById('loginScreen').classList.add('hidden');
+    document.getElementById('appShell').classList.remove('hidden');
+
+    document.getElementById('sidebarAvatar').textContent = user.name.charAt(0).toUpperCase();
+    document.getElementById('sidebarUserName').textContent = user.name;
+    document.getElementById('sidebarUserRole').textContent = user.role === 'owner' ? 'Dueño' : Store.getBranch(user.branchId).shortName;
+    document.getElementById('mobileUserSubtitle').textContent = `${user.name} · ${user.role === 'owner' ? 'Dueño' : Store.getBranch(user.branchId).shortName}`;
+
+    if (user.role === 'owner') {
+      this.currentView = 'dashboard';
+      this.dashBranch = 'all';
+      this.cajaBranch = 'tucuman';
+      this.arqueosBranch = 'all';
+    } else {
+      this.currentView = 'caja';
+      this.cajaBranch = user.branchId;
+      this.arqueosBranch = user.branchId;
+    }
+
+    this.renderNav();
+    this.renderView();
+  },
+
+  logout() {
+    this.closeModal();
+    DashboardCharts.destroyAll();
+    this.user = null;
+    Store.setSession(null);
+    document.getElementById('loginUser').value = '';
+    document.getElementById('loginPass').value = '';
+    this.showLogin();
+  },
+
+  getNavItems() {
+    if (this.user.role === 'owner') {
+      return [
+        { id: 'dashboard', label: 'Resumen', icon: ICONS.dashboard },
+        { id: 'caja', label: 'Caja', icon: ICONS.caja },
+        { id: 'arqueos', label: 'Arqueos', icon: ICONS.arqueos },
+        { id: 'catalogo', label: 'Catálogo', icon: ICONS.catalogo }
+      ];
+    }
+    return [
+      { id: 'caja', label: 'Caja', icon: ICONS.caja },
+      { id: 'arqueos', label: 'Arqueos', icon: ICONS.arqueos },
+      { id: 'catalogo', label: 'Catálogo', icon: ICONS.catalogo }
+    ];
+  },
+
+  renderNav() {
+    const items = this.getNavItems();
+    const sidebarNav = document.getElementById('sidebarNav');
+    const bottomNav = document.getElementById('bottomNav');
+
+    sidebarNav.innerHTML = items.map(item => `
+      <button type="button" class="sidebar-item ${this.currentView === item.id ? 'active' : ''}" data-nav="${item.id}">
+        ${item.icon}
+        <span>${item.label}</span>
+      </button>
+    `).join('');
+
+    bottomNav.innerHTML = items.map(item => `
+      <button type="button" class="bottom-nav-item ${this.currentView === item.id ? 'active' : ''}" data-nav="${item.id}">
+        ${item.icon}
+        <span>${item.label}</span>
+      </button>
+    `).join('');
+
+    document.querySelectorAll('[data-nav]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.currentView = btn.getAttribute('data-nav');
+        this.renderNav();
+        this.renderView();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      });
+    });
+  },
+
+  renderView() {
+    DashboardCharts.destroyAll();
+    if (this.currentView === 'dashboard' && this.user.role === 'owner') {
+      this.renderDashboardView();
+    } else if (this.currentView === 'caja') {
+      this.renderCajaView();
+    } else if (this.currentView === 'arqueos') {
+      this.renderArqueosView();
+    } else if (this.currentView === 'catalogo') {
+      this.renderCatalogoView();
+    }
+  },
+
+  /* ========================================================================
+     VISTA 1: RESUMEN (DUEÑO)
+     ======================================================================== */
+  getFilteredMovements() {
+    const todayStr = Store.getTodayStr();
+    const d7 = new Date();
+    d7.setDate(d7.getDate() - 6);
+    const min7Str = `${d7.getFullYear()}-${String(d7.getMonth() + 1).padStart(2, '0')}-${String(d7.getDate()).padStart(2, '0')}`;
+
+    return Store.state.movements.filter(m => {
+      if (this.dashBranch !== 'all' && m.branchId !== this.dashBranch) return false;
+      if (this.dashPeriod === 'today' && m.date !== todayStr) return false;
+      if (this.dashPeriod === '7d' && m.date < min7Str) return false;
+      return true;
+    });
+  },
+
+  renderDashboardView() {
+    const movs = this.getFilteredMovements();
+    const todayStr = Store.getTodayStr();
+    const d7 = new Date();
+    d7.setDate(d7.getDate() - 6);
+    const min7Str = `${d7.getFullYear()}-${String(d7.getMonth() + 1).padStart(2, '0')}-${String(d7.getDate()).padStart(2, '0')}`;
+    const movsAllBranches = Store.state.movements.filter(m => {
+      if (this.dashPeriod === 'today' && m.date !== todayStr) return false;
+      if (this.dashPeriod === '7d' && m.date < min7Str) return false;
+      return true;
+    });
+
+    const sales = movs.filter(m => m.type === 'ingreso');
+    const expenses = movs.filter(m => m.type === 'egreso');
+    const totalIngresos = sales.reduce((acc, m) => acc + m.amount, 0);
+    const totalEgresos = expenses.reduce((acc, m) => acc + m.amount, 0);
+    const neto = totalIngresos - totalEgresos;
+
+    const targetBranches = this.dashBranch === 'all'
+      ? AMSTERDAM_CONFIG.branches
+      : AMSTERDAM_CONFIG.branches.filter(b => b.id === this.dashBranch);
+
+    const liveCashTotal = targetBranches.reduce((acc, b) => {
+      const s = Store.getRegisterSummary(b.id);
+      return acc + (s.reg.isOpen ? s.expectedCash : 0);
+    }, 0);
+
+    // Top 5 products
+    const prodStats = {};
+    sales.forEach(m => {
+      const key = m.productName || 'Venta libre';
+      if (!prodStats[key]) {
+        prodStats[key] = { name: key, qty: 0, total: 0 };
+      }
+      prodStats[key].qty += (Number(m.quantity) || 1);
+      prodStats[key].total += m.amount;
+    });
+    const topProducts = Object.values(prodStats).sort((a, b) => b.total - a.total).slice(0, 5);
+    const maxProdTotal = topProducts.length ? topProducts[0].total : 1;
+
+    const recentVariance = Store.state.closures.filter(c => c.difference !== 0).slice(0, 3);
+
+    const main = document.getElementById('mainContent');
+    main.innerHTML = `
+      <div class="page-container">
+        <div class="page-header">
+          <h1 class="page-title">Resumen</h1>
+          <div class="filter-bar">
+            <select id="dashBranchSelect" class="filter-select" aria-label="Sucursal">
+              <option value="all" ${this.dashBranch === 'all' ? 'selected' : ''}>Todas</option>
+              ${AMSTERDAM_CONFIG.branches.map(b => `
+                <option value="${b.id}" ${this.dashBranch === b.id ? 'selected' : ''}>${escapeHTML(b.shortName)}</option>
+              `).join('')}
+            </select>
+
+            <div class="segmented" role="group" aria-label="Período">
+              <button type="button" class="${this.dashPeriod === 'today' ? 'active' : ''}" data-period="today">Hoy</button>
+              <button type="button" class="${this.dashPeriod === '7d' ? 'active' : ''}" data-period="7d">7 días</button>
+              <button type="button" class="${this.dashPeriod === 'all' ? 'active' : ''}" data-period="all">Todo</button>
+            </div>
+
+            <button type="button" id="btnExportCSV" class="btn btn-secondary btn-sm" title="Exportar CSV">
+              ${ICONS.download} CSV
+            </button>
+          </div>
+        </div>
+
+        <!-- KPIs -->
+        <section class="kpi-grid">
+          <div class="kpi-card highlight">
+            <div class="kpi-label">Ingresos</div>
+            <div class="kpi-value">${formatARS(totalIngresos)}</div>
+            <div class="kpi-meta">${sales.length} ventas</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Egresos</div>
+            <div class="kpi-value" style="color: var(--color-danger);">${formatARS(totalEgresos)}</div>
+            <div class="kpi-meta">${expenses.length} gastos</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Neto</div>
+            <div class="kpi-value" style="color: var(--color-success);">${formatARS(neto)}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Efectivo hoy</div>
+            <div class="kpi-value">${formatARS(liveCashTotal)}</div>
+          </div>
+        </section>
+
+        <!-- Sucursales hoy -->
+        <section class="branch-grid">
+          ${AMSTERDAM_CONFIG.branches.map(b => {
+            const s = Store.getRegisterSummary(b.id);
+            return `
+              <div class="branch-card" data-open-branch="${b.id}" role="button" tabindex="0">
+                <div class="branch-card-top">
+                  <div class="branch-name">${escapeHTML(b.shortName)}</div>
+                  <span class="badge ${s.reg.isOpen ? 'badge-success' : 'badge-neutral'}">
+                    <span class="status-dot"></span>
+                    ${s.reg.isOpen ? 'Abierta' : 'Cerrada'}
+                  </span>
+                </div>
+                <div class="branch-metrics">
+                  <div>
+                    <span class="branch-metric-label">Ventas</span>
+                    <span class="branch-metric-val">${formatARS(s.totalSales)}</span>
+                  </div>
+                  <div style="text-align:right;">
+                    <span class="branch-metric-label">Efectivo</span>
+                    <span class="branch-metric-val">${formatARS(s.expectedCash)}</span>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </section>
+
+        <!-- Charts 1 -->
+        <section class="charts-grid">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Últimos 7 días</h2>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="chartDailyTrend"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Medios de pago</h2>
+            </div>
+            <div class="chart-wrap">
+              <canvas id="chartPaymentMix"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- Charts 2 -->
+        <section class="charts-grid charts-grid-equal">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Sucursales</h2>
+            </div>
+            <div class="chart-wrap chart-wrap-sm">
+              <canvas id="chartBranches"></canvas>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Categorías</h2>
+            </div>
+            <div class="chart-wrap chart-wrap-sm">
+              <canvas id="chartCategories"></canvas>
+            </div>
+          </div>
+        </section>
+
+        <!-- Top Products & Variances -->
+        <section class="charts-grid">
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Más vendidos</h2>
+            </div>
+            ${topProducts.length === 0 ? `<div class="empty-state">Sin ventas en este período.</div>` : `
+              <div class="ranking-list">
+                ${topProducts.map((p, idx) => {
+                  const pct = Math.max(8, Math.round((p.total / maxProdTotal) * 100));
+                  return `
+                    <div class="ranking-item">
+                      <div class="ranking-row">
+                        <div class="ranking-name">
+                          <span class="ranking-pos ${idx < 3 ? 'top' : ''}">${idx + 1}</span>
+                          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHTML(p.name)}</span>
+                        </div>
+                        <div class="mono" style="font-weight:700;flex-shrink:0;">
+                          ${formatARS(p.total)} <span style="font-weight:500;font-size:0.75rem;color:var(--color-text-muted);">(${p.qty})</span>
+                        </div>
+                      </div>
+                      <div class="ranking-bar-bg">
+                        <div class="ranking-bar-fill" style="width:${pct}%;"></div>
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+
+          <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
+            <div>
+              <div class="card-header">
+                <h2 class="card-title">Diferencias de caja</h2>
+              </div>
+              ${recentVariance.length === 0 ? `
+                <span class="badge badge-success">Todo cuadrado</span>
+              ` : `
+                <div class="movement-list">
+                  ${recentVariance.map(c => {
+                    const br = Store.getBranch(c.branchId);
+                    const isNeg = c.difference < 0;
+                    return `
+                      <div class="movement-item" style="padding:10px 12px;">
+                        <div>
+                          <div class="movement-title">${escapeHTML(br ? br.shortName : c.branchId)}</div>
+                          <div class="movement-meta">${formatDateShort(c.date)} · ${escapeHTML(c.user)}</div>
+                        </div>
+                        <span class="badge ${isNeg ? 'badge-danger' : 'badge-warning'} mono">
+                          ${isNeg ? '' : '+'}${formatARS(c.difference)}
+                        </span>
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              `}
+            </div>
+
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="button" id="btnResetDemo" class="btn btn-ghost btn-sm">
+                ${ICONS.refresh} Reiniciar demo
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
+    `;
+
+    document.getElementById('dashBranchSelect').addEventListener('change', (e) => {
+      this.dashBranch = e.target.value;
+      this.renderDashboardView();
+    });
+
+    document.querySelectorAll('[data-period]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.dashPeriod = btn.getAttribute('data-period');
+        this.renderDashboardView();
+      });
+    });
+
+    document.querySelectorAll('[data-open-branch]').forEach(card => {
+      const go = () => {
+        this.cajaBranch = card.getAttribute('data-open-branch');
+        this.currentView = 'caja';
+        this.renderNav();
+        this.renderView();
+      };
+      card.addEventListener('click', go);
+      card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
+    });
+
+    document.getElementById('btnExportCSV').addEventListener('click', () => this.exportMovementsCSV(movs));
+    document.getElementById('btnResetDemo').addEventListener('click', () => {
+      if (confirm('¿Restaurar los datos demo iniciales?')) {
+        Store.resetDemo();
+        this.showToast('Demo reiniciada', 'success');
+        this.renderView();
+      }
+    });
+
+    const movsForTrend = Store.state.movements.filter(m => this.dashBranch === 'all' || m.branchId === this.dashBranch);
+    DashboardCharts.renderAll({ movements: movs, selectedBranch: this.dashBranch });
+    if (this.dashPeriod === 'today' && typeof Chart !== 'undefined') {
+      if (DashboardCharts.instances.daily) DashboardCharts.instances.daily.destroy();
+      DashboardCharts.renderDailyTrend(movsForTrend);
+    }
+    if (this.dashBranch !== 'all' && typeof Chart !== 'undefined') {
+      if (DashboardCharts.instances.branches) DashboardCharts.instances.branches.destroy();
+      DashboardCharts.renderBranchComparison(movsAllBranches);
+    }
+  },
+
+  /* ========================================================================
+     VISTA 2: CAJA DIARIA
+     ======================================================================== */
+  renderCajaView() {
+    const branch = Store.getBranch(this.cajaBranch);
+    const summary = Store.getRegisterSummary(this.cajaBranch);
+    const isOpen = summary.reg.isOpen;
+
+    let filteredMovs = summary.movements;
+    if (this.cajaTypeFilter !== 'all') {
+      filteredMovs = filteredMovs.filter(m => m.type === this.cajaTypeFilter);
+    }
+    if (this.cajaSearch.trim()) {
+      const q = this.cajaSearch.trim().toLowerCase();
+      filteredMovs = filteredMovs.filter(m =>
+        (m.productName || '').toLowerCase().includes(q) ||
+        (m.note || '').toLowerCase().includes(q)
+      );
+    }
+
+    const main = document.getElementById('mainContent');
+    main.innerHTML = `
+      <div class="page-container">
+        <div class="page-header">
+          <h1 class="page-title">Caja · ${escapeHTML(branch.shortName)}</h1>
+          ${this.user.role === 'owner' ? `
+            <div class="filter-bar">
+              <select id="cajaBranchSelect" class="filter-select" aria-label="Sucursal">
+                ${AMSTERDAM_CONFIG.branches.map(b => `
+                  <option value="${b.id}" ${this.cajaBranch === b.id ? 'selected' : ''}>${escapeHTML(b.shortName)}</option>
+                `).join('')}
+              </select>
+            </div>
+          ` : ''}
+        </div>
+
+        <!-- Compact Status Strip -->
+        <div class="caja-status-bar">
+          <div class="caja-status-info">
+            <span class="badge ${isOpen ? 'badge-success' : 'badge-neutral'}">
+              <span class="status-dot"></span>
+              ${isOpen ? 'Abierta' : 'Cerrada'}
+            </span>
+            <span>${formatDateFull(summary.dateStr)}</span>
+            ${isOpen ? `<span>· ${summary.reg.openedAt} · ${escapeHTML(summary.reg.openedBy)}</span>` : ''}
+            ${isOpen ? `<span>· Inicial <strong class="mono">${formatARS(summary.openingCash)}</strong></span>` : ''}
+          </div>
+          ${!isOpen ? `
+            <button type="button" id="btnOpenCaja" class="btn btn-primary btn-sm">
+              ${ICONS.lock} Abrir Caja
+            </button>
+          ` : ''}
+        </div>
+
+        <!-- KPIs -->
+        <section class="kpi-grid">
+          <div class="kpi-card highlight">
+            <div class="kpi-label">Efectivo en caja</div>
+            <div class="kpi-value">${formatARS(summary.expectedCash)}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Ventas hoy</div>
+            <div class="kpi-value" style="color:var(--color-success);">${formatARS(summary.totalSales)}</div>
+            <div class="kpi-meta">${summary.salesCount} ops</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Digital</div>
+            <div class="kpi-value" style="color:var(--color-info);">${formatARS(summary.digitalSales)}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Egresos</div>
+            <div class="kpi-value" style="color:var(--color-danger);">${formatARS(summary.totalExpenses)}</div>
+          </div>
+        </section>
+
+        <!-- Actions -->
+        <div class="caja-actions-row">
+          <button type="button" id="btnNewSale" class="btn btn-success" ${!isOpen ? 'disabled' : ''}>
+            ${ICONS.plus} Venta
+          </button>
+          <button type="button" id="btnNewExpense" class="btn btn-danger" ${!isOpen ? 'disabled' : ''}>
+            ${ICONS.minus} Egreso
+          </button>
+          <button type="button" id="btnArqueoMain" class="btn btn-primary btn-arqueo" ${!isOpen ? 'disabled' : ''}>
+            ${ICONS.arqueos} Arqueo / Cerrar
+          </button>
+        </div>
+
+        <!-- Movements -->
+        <section class="card">
+          <div class="card-header" style="flex-wrap:wrap;">
+            <h2 class="card-title">Movimientos (${filteredMovs.length})</h2>
+            <div class="filter-bar">
+              <div class="segmented" role="group" aria-label="Tipo">
+                <button type="button" class="${this.cajaTypeFilter === 'all' ? 'active' : ''}" data-mtype="all">Todos</button>
+                <button type="button" class="${this.cajaTypeFilter === 'ingreso' ? 'active' : ''}" data-mtype="ingreso">Ventas</button>
+                <button type="button" class="${this.cajaTypeFilter === 'egreso' ? 'active' : ''}" data-mtype="egreso">Egresos</button>
+              </div>
+              <input type="search" id="cajaSearchInput" class="filter-select" placeholder="Buscar..." value="${escapeHTML(this.cajaSearch)}" style="width:155px;" />
+            </div>
+          </div>
+
+          ${filteredMovs.length === 0 ? `
+            <div class="empty-state">Sin movimientos todavía.</div>
+          ` : `
+            <div class="movement-list">
+              ${filteredMovs.map(m => {
+                const pay = Store.getPayment(m.paymentMethod);
+                const isInc = m.type === 'ingreso';
+                return `
+                  <div class="movement-item">
+                    <div class="movement-left">
+                      <div class="movement-icon ${m.type}" aria-hidden="true">
+                        ${isInc ? ICONS.arrowUp : ICONS.arrowDown}
+                      </div>
+                      <div class="movement-info">
+                        <div class="movement-title">
+                          ${isInc && m.quantity > 1 ? `${m.quantity}× ` : ''}${escapeHTML(m.productName)}
+                        </div>
+                        <div class="movement-meta">
+                          <span>${escapeHTML(m.time)}</span>
+                          <span class="badge badge-neutral" style="padding:1px 7px;font-size:0.7rem;">${escapeHTML(pay.label)}</span>
+                          ${m.note ? `<span>${escapeHTML(m.note)}</span>` : ''}
+                        </div>
+                      </div>
+                    </div>
+                    <div class="movement-right">
+                      <div class="movement-amount ${m.type}">
+                        ${isInc ? '+' : '-'}${formatARS(m.amount)}
+                      </div>
+                      ${isOpen ? `
+                        <button type="button" class="icon-btn danger" data-del-mov="${m.id}" aria-label="Eliminar">
+                          ${ICONS.trash}
+                        </button>
+                      ` : ''}
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          `}
+        </section>
+      </div>
+    `;
+
+    const branchSel = document.getElementById('cajaBranchSelect');
+    if (branchSel) {
+      branchSel.addEventListener('change', (e) => {
+        this.cajaBranch = e.target.value;
+        this.renderCajaView();
+      });
+    }
+
+    const btnOpen = document.getElementById('btnOpenCaja');
+    if (btnOpen) btnOpen.addEventListener('click', () => this.openModalApertura());
+
+    document.getElementById('btnNewSale').addEventListener('click', () => this.openModalVenta());
+    document.getElementById('btnNewExpense').addEventListener('click', () => this.openModalEgreso());
+    document.getElementById('btnArqueoMain').addEventListener('click', () => this.openModalArqueo());
+
+    document.querySelectorAll('[data-mtype]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.cajaTypeFilter = btn.getAttribute('data-mtype');
+        this.renderCajaView();
+      });
+    });
+
+    document.getElementById('cajaSearchInput').addEventListener('input', (e) => {
+      this.cajaSearch = e.target.value;
+      this.renderCajaView();
+      const inp = document.getElementById('cajaSearchInput');
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    });
+
+    document.querySelectorAll('[data-del-mov]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        if (confirm('¿Eliminar este movimiento?')) {
+          Store.deleteMovement(btn.getAttribute('data-del-mov'));
+          this.showToast('Eliminado', 'success');
+          this.renderCajaView();
+        }
+      });
+    });
+  },
+
+  /* ========================================================================
+     MODALES (Con cierre en X, Cancelar, fondo y tecla Escape)
+     ======================================================================== */
+  showModal(html) {
+    this.closeModal();
+    const root = document.getElementById('modalRoot');
+    root.innerHTML = `<div class="modal-backdrop" id="modalBackdrop"><div class="modal" role="dialog" aria-modal="true">${html}</div></div>`;
+
+    document.getElementById('modalBackdrop').addEventListener('click', (e) => {
+      if (e.target.id === 'modalBackdrop') this.closeModal();
+    });
+
+    // Bind ALL close/cancel buttons inside modal
+    root.querySelectorAll('[data-close-modal]').forEach(btn => {
+      btn.addEventListener('click', () => this.closeModal());
+    });
+
+    this._escHandler = (e) => {
+      if (e.key === 'Escape') this.closeModal();
+    };
+    document.addEventListener('keydown', this._escHandler);
+  },
+
+  closeModal() {
+    document.getElementById('modalRoot').innerHTML = '';
+    if (this._escHandler) {
+      document.removeEventListener('keydown', this._escHandler);
+      this._escHandler = null;
+    }
+  },
+
+  openModalApertura() {
+    const branch = Store.getBranch(this.cajaBranch);
+    this.showModal(`
+      <div class="modal-header">
+        <h3 class="modal-title">Abrir Caja · ${escapeHTML(branch.shortName)}</h3>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Cerrar">${ICONS.close}</button>
+      </div>
+      <form id="formApertura">
+        <div class="form-group">
+          <label for="openingCashInput" class="form-label">Efectivo inicial ($)</label>
+          <input type="number" id="openingCashInput" class="form-control mono" min="0" step="100" value="${branch.id === 'online' ? 0 : 30000}" required />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" class="btn btn-primary">Abrir</button>
+        </div>
+      </form>
+    `);
+
+    document.getElementById('formApertura').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const amount = Number(document.getElementById('openingCashInput').value) || 0;
+      Store.openRegister(this.cajaBranch, amount, this.user.name);
+      this.closeModal();
+      this.showToast(`Caja abierta (${formatARS(amount)})`, 'success');
+      this.renderCajaView();
+    });
+  },
+
+  openModalVenta() {
+    const products = Store.state.products;
+    this.showModal(`
+      <div class="modal-header">
+        <h3 class="modal-title">Nueva Venta</h3>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Cerrar">${ICONS.close}</button>
+      </div>
+      <form id="formVenta">
+        <div class="form-group">
+          <label for="saleProduct" class="form-label">Producto</label>
+          <select id="saleProduct" class="form-control">
+            ${products.map(p => `<option value="${p.id}" data-price="${p.price}" data-cat="${escapeHTML(p.category)}">${escapeHTML(p.name)} — ${formatARS(p.price)}</option>`).join('')}
+            <option value="__custom__">+ Carga manual...</option>
+          </select>
+        </div>
+
+        <div id="customProductWrap" class="form-group hidden">
+          <label for="saleCustomName" class="form-label">Descripción</label>
+          <input type="text" id="saleCustomName" class="form-control" placeholder="Ej: Combo promo" />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="saleQty" class="form-label">Cantidad</label>
+            <input type="number" id="saleQty" class="form-control mono" min="1" value="1" required />
+          </div>
+          <div class="form-group">
+            <label for="salePrice" class="form-label">Precio ($)</label>
+            <input type="number" id="salePrice" class="form-control mono" min="1" value="${products[0] ? products[0].price : 10000}" required />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="salePay" class="form-label">Medio de pago</label>
+            <select id="salePay" class="form-control">
+              ${AMSTERDAM_CONFIG.paymentMethods.map(pm => `<option value="${pm.id}">${escapeHTML(pm.label)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="saleDiscount" class="form-label">Descuento (%)</label>
+            <input type="number" id="saleDiscount" class="form-control mono" min="0" max="90" value="0" />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="saleNote" class="form-label">Nota (opcional)</label>
+          <input type="text" id="saleNote" class="form-control" placeholder="Cuotas, envío..." />
+        </div>
+
+        <div class="summary-box">
+          <div class="summary-line total" style="border-top:none;margin-top:0;padding-top:0;">
+            <span>Total</span>
+            <span id="saleTotalPreview" class="mono" style="color:var(--color-success);font-size:1.15rem;">${formatARS(products[0] ? products[0].price : 0)}</span>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" class="btn btn-success">Guardar</button>
+        </div>
+      </form>
+    `);
+
+    const selProd = document.getElementById('saleProduct');
+    const customWrap = document.getElementById('customProductWrap');
+    const inpQty = document.getElementById('saleQty');
+    const inpPrice = document.getElementById('salePrice');
+    const selPay = document.getElementById('salePay');
+    const inpDisc = document.getElementById('saleDiscount');
+    const preview = document.getElementById('saleTotalPreview');
+
+    const recalc = () => {
+      const q = Math.max(1, Number(inpQty.value) || 1);
+      const pr = Math.max(0, Number(inpPrice.value) || 0);
+      const d = Math.min(90, Math.max(0, Number(inpDisc.value) || 0));
+      preview.textContent = formatARS(Math.round(q * pr * (1 - d / 100)));
+    };
+
+    selProd.addEventListener('change', () => {
+      if (selProd.value === '__custom__') {
+        customWrap.classList.remove('hidden');
+        inpPrice.value = '';
+        inpPrice.focus();
+      } else {
+        customWrap.classList.add('hidden');
+        inpPrice.value = selProd.selectedOptions[0].getAttribute('data-price') || 0;
+      }
+      recalc();
+    });
+
+    selPay.addEventListener('change', () => {
+      if (selPay.value === 'transferencia' && Number(inpDisc.value) === 0) {
+        inpDisc.value = 10;
+      } else if (selPay.value !== 'transferencia' && Number(inpDisc.value) === 10) {
+        inpDisc.value = 0;
+      }
+      recalc();
+    });
+
+    [inpQty, inpPrice, inpDisc].forEach(el => el.addEventListener('input', recalc));
+
+    document.getElementById('formVenta').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const isCustom = selProd.value === '__custom__';
+      const prodObj = isCustom ? null : Store.state.products.find(p => p.id === selProd.value);
+      const prodName = isCustom
+        ? (document.getElementById('saleCustomName').value.trim() || 'Venta manual')
+        : prodObj.name;
+      const category = isCustom ? 'Accesorios' : prodObj.category;
+      const qty = Math.max(1, Number(inpQty.value) || 1);
+      const unitPrice = Math.max(0, Number(inpPrice.value) || 0);
+      const discountPct = Math.min(90, Math.max(0, Number(inpDisc.value) || 0));
+      const amount = Math.round(qty * unitPrice * (1 - discountPct / 100));
+
+      if (amount <= 0) {
+        this.showToast('Monto inválido', 'error');
+        return;
+      }
+
+      const reg = Store.state.registers[this.cajaBranch];
+      Store.addMovement({
+        branchId: this.cajaBranch,
+        date: reg.date || Store.getTodayStr(),
+        time: Store.getNowTimeStr(),
+        type: 'ingreso',
+        productId: prodObj ? prodObj.id : null,
+        productName: prodName,
+        category,
+        quantity: qty,
+        unitPrice,
+        discountPct,
+        amount,
+        paymentMethod: selPay.value,
+        note: document.getElementById('saleNote').value.trim(),
+        user: this.user.name
+      });
+
+      this.closeModal();
+      this.showToast(`Venta: ${formatARS(amount)}`, 'success');
+      this.renderCajaView();
+    });
+  },
+
+  openModalEgreso() {
+    this.showModal(`
+      <div class="modal-header">
+        <h3 class="modal-title">Nuevo Egreso</h3>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Cerrar">${ICONS.close}</button>
+      </div>
+      <form id="formEgreso">
+        <div class="form-group">
+          <label for="expCat" class="form-label">Motivo</label>
+          <select id="expCat" class="form-control">
+            ${AMSTERDAM_CONFIG.expenseCategories.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('')}
+          </select>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="expAmount" class="form-label">Monto ($)</label>
+            <input type="number" id="expAmount" class="form-control mono" min="1" placeholder="8500" required />
+          </div>
+          <div class="form-group">
+            <label for="expPay" class="form-label">Sale de</label>
+            <select id="expPay" class="form-control">
+              <option value="efectivo">Efectivo</option>
+              <option value="transferencia">Transferencia</option>
+              <option value="mercadopago">Mercado Pago</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="expNote" class="form-label">Nota (opcional)</label>
+          <input type="text" id="expNote" class="form-control" placeholder="Detalle..." />
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" class="btn btn-danger">Guardar</button>
+        </div>
+      </form>
+    `);
+
+    document.getElementById('formEgreso').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const amount = Number(document.getElementById('expAmount').value) || 0;
+      if (amount <= 0) {
+        this.showToast('Monto inválido', 'error');
+        return;
+      }
+      const cat = document.getElementById('expCat').value;
+      const reg = Store.state.registers[this.cajaBranch];
+      Store.addMovement({
+        branchId: this.cajaBranch,
+        date: reg.date || Store.getTodayStr(),
+        time: Store.getNowTimeStr(),
+        type: 'egreso',
+        productId: null,
+        productName: cat,
+        category: cat,
+        quantity: 1,
+        unitPrice: amount,
+        discountPct: 0,
+        amount,
+        paymentMethod: document.getElementById('expPay').value,
+        note: document.getElementById('expNote').value.trim(),
+        user: this.user.name
+      });
+
+      this.closeModal();
+      this.showToast(`Egreso: ${formatARS(amount)}`, 'success');
+      this.renderCajaView();
+    });
+  },
+
+  openModalArqueo() {
+    const branch = Store.getBranch(this.cajaBranch);
+    const s = Store.getRegisterSummary(this.cajaBranch);
+    const denoms = [20000, 10000, 2000, 1000, 500, 200, 100];
+
+    this.showModal(`
+      <div class="modal-header">
+        <h3 class="modal-title">Arqueo · ${escapeHTML(branch.shortName)}</h3>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Cerrar">${ICONS.close}</button>
+      </div>
+      <form id="formArqueo">
+        <div class="summary-box">
+          <div class="summary-line">
+            <span>Inicial</span>
+            <span class="mono">${formatARS(s.openingCash)}</span>
+          </div>
+          <div class="summary-line">
+            <span>Ventas efectivo</span>
+            <span class="mono" style="color:var(--color-success);">+${formatARS(s.cashIn)}</span>
+          </div>
+          <div class="summary-line">
+            <span>Egresos efectivo</span>
+            <span class="mono" style="color:var(--color-danger);">-${formatARS(s.cashOut)}</span>
+          </div>
+          <div class="summary-line total">
+            <span>Efectivo esperado</span>
+            <span class="mono">${formatARS(s.expectedCash)}</span>
+          </div>
+        </div>
+
+        <details style="margin-bottom:12px;">
+          <summary style="cursor:pointer;font-size:0.84rem;font-weight:600;color:var(--color-primary);padding:4px 0;">
+            Contar billetes
+          </summary>
+          <div class="bills-grid">
+            ${denoms.map(d => `
+              <div class="bill-row">
+                <span class="bill-denom">$${d.toLocaleString('es-AR')}</span>
+                <input type="number" class="bill-input" data-denom="${d}" min="0" value="0" aria-label="Billetes de ${d}" />
+              </div>
+            `).join('')}
+          </div>
+        </details>
+
+        <div class="form-group">
+          <label for="countedCashInput" class="form-label">Efectivo contado ($)</label>
+          <input type="number" id="countedCashInput" class="form-control mono" min="0" value="${s.expectedCash}" required />
+        </div>
+
+        <div class="summary-box" style="margin-top:8px;">
+          <div class="summary-line total" style="border-top:none;margin-top:0;padding-top:0;">
+            <span>Diferencia</span>
+            <span id="arqueoDiffVal" class="badge badge-success mono">$ 0 · Exacto</span>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="arqueoNotes" class="form-label">Nota (opcional)</label>
+          <input type="text" id="arqueoNotes" class="form-control" placeholder="Observaciones..." />
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" class="btn btn-primary">Cerrar Caja</button>
+        </div>
+      </form>
+    `);
+
+    const countedInp = document.getElementById('countedCashInput');
+    const diffEl = document.getElementById('arqueoDiffVal');
+
+    const updateDiff = () => {
+      const counted = Number(countedInp.value) || 0;
+      const diff = counted - s.expectedCash;
+      if (diff === 0) {
+        diffEl.className = 'badge badge-success mono';
+        diffEl.textContent = '$ 0 · Exacto';
+      } else if (diff > 0) {
+        diffEl.className = 'badge badge-warning mono';
+        diffEl.textContent = `+${formatARS(diff)} · Sobrante`;
+      } else {
+        diffEl.className = 'badge badge-danger mono';
+        diffEl.textContent = `${formatARS(diff)} · Faltante`;
+      }
+    };
+
+    document.querySelectorAll('.bill-input').forEach(inp => {
+      inp.addEventListener('input', () => {
+        let total = 0;
+        document.querySelectorAll('.bill-input').forEach(b => {
+          total += (Number(b.getAttribute('data-denom')) || 0) * (Number(b.value) || 0);
+        });
+        countedInp.value = total;
+        updateDiff();
+      });
+    });
+
+    countedInp.addEventListener('input', updateDiff);
+    updateDiff();
+
+    document.getElementById('formArqueo').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const counted = Number(countedInp.value) || 0;
+      const notes = document.getElementById('arqueoNotes').value.trim();
+      const closure = Store.closeRegister(this.cajaBranch, counted, notes, this.user.name);
+      this.closeModal();
+      this.showToast('Caja cerrada', 'success');
+      this.openModalClosureDetail(closure);
+      this.renderCajaView();
+    });
+  },
+
+  /* ========================================================================
+     VISTA 3: ARQUEOS
+     ======================================================================== */
+  renderArqueosView() {
+    const closures = Store.state.closures.filter(c => {
+      if (this.user.role === 'cashier') return c.branchId === this.user.branchId;
+      if (this.arqueosBranch !== 'all') return c.branchId === this.arqueosBranch;
+      return true;
+    });
+
+    const main = document.getElementById('mainContent');
+    main.innerHTML = `
+      <div class="page-container">
+        <div class="page-header">
+          <h1 class="page-title">Arqueos</h1>
+          ${this.user.role === 'owner' ? `
+            <div class="filter-bar">
+              <select id="arqueosBranchSelect" class="filter-select" aria-label="Sucursal">
+                <option value="all" ${this.arqueosBranch === 'all' ? 'selected' : ''}>Todas</option>
+                ${AMSTERDAM_CONFIG.branches.map(b => `
+                  <option value="${b.id}" ${this.arqueosBranch === b.id ? 'selected' : ''}>${escapeHTML(b.shortName)}</option>
+                `).join('')}
+              </select>
+            </div>
+          ` : ''}
+        </div>
+
+        <section class="card" style="padding:8px 0;">
+          ${closures.length === 0 ? `
+            <div class="empty-state">Sin arqueos cerrados.</div>
+          ` : `
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Sucursal</th>
+                    <th>Cajero</th>
+                    <th>Ventas</th>
+                    <th>Esperado</th>
+                    <th>Contado</th>
+                    <th>Diferencia</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${closures.map(c => {
+                    const br = Store.getBranch(c.branchId);
+                    const diffBadge = c.difference === 0
+                      ? `<span class="badge badge-success mono">$ 0</span>`
+                      : (c.difference > 0
+                        ? `<span class="badge badge-warning mono">+${formatARS(c.difference)}</span>`
+                        : `<span class="badge badge-danger mono">${formatARS(c.difference)}</span>`);
+                    return `
+                      <tr>
+                        <td class="mono" style="white-space:nowrap;">${formatDateShort(c.date)} <span style="color:var(--color-text-muted);font-size:0.75rem;">${escapeHTML(c.closedAt)}</span></td>
+                        <td><strong>${escapeHTML(br ? br.shortName : c.branchId)}</strong></td>
+                        <td>${escapeHTML(c.user)}</td>
+                        <td class="mono" style="font-weight:600;">${formatARS(c.totalSales)}</td>
+                        <td class="mono">${formatARS(c.expectedCash)}</td>
+                        <td class="mono">${formatARS(c.countedCash)}</td>
+                        <td>${diffBadge}</td>
+                        <td>
+                          <button type="button" class="btn btn-ghost btn-sm" data-view-closure="${c.id}">Ver</button>
+                        </td>
+                      </tr>
+                    `;
+                  }).join('')}
+                </tbody>
+              </table>
+            </div>
+          `}
+        </section>
+      </div>
+    `;
+
+    const sel = document.getElementById('arqueosBranchSelect');
+    if (sel) {
+      sel.addEventListener('change', (e) => {
+        this.arqueosBranch = e.target.value;
+        this.renderArqueosView();
+      });
+    }
+
+    document.querySelectorAll('[data-view-closure]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const cl = Store.state.closures.find(x => x.id === btn.getAttribute('data-view-closure'));
+        if (cl) this.openModalClosureDetail(cl);
+      });
+    });
+  },
+
+  openModalClosureDetail(c) {
+    const br = Store.getBranch(c.branchId);
+    const diffText = c.difference === 0 ? '$ 0' : `${c.difference > 0 ? '+' : ''}${formatARS(c.difference)}`;
+
+    this.showModal(`
+      <div class="modal-header">
+        <h3 class="modal-title">${escapeHTML(br ? br.shortName : c.branchId)} · ${formatDateShort(c.date)}</h3>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Cerrar">${ICONS.close}</button>
+      </div>
+      <div style="font-size:0.84rem;color:var(--color-text-muted);margin-bottom:10px;">
+        ${escapeHTML(c.closedAt)} · ${escapeHTML(c.user)}
+      </div>
+
+      <div class="summary-box">
+        <div class="summary-line"><span>Inicial</span><span class="mono">${formatARS(c.openingCash)}</span></div>
+        <div class="summary-line"><span>Ventas efectivo</span><span class="mono">${formatARS(c.cashIn)}</span></div>
+        <div class="summary-line"><span>Egresos efectivo</span><span class="mono">${formatARS(c.cashOut)}</span></div>
+        <div class="summary-line total"><span>Esperado</span><span class="mono">${formatARS(c.expectedCash)}</span></div>
+        <div class="summary-line"><span>Contado</span><span class="mono" style="font-weight:700;">${formatARS(c.countedCash)}</span></div>
+        <div class="summary-line"><span>Diferencia</span><span class="mono" style="font-weight:700;">${diffText}</span></div>
+      </div>
+
+      <div class="summary-box">
+        <div class="summary-line"><span>Ventas totales</span><span class="mono" style="font-weight:700;color:var(--color-success);">${formatARS(c.totalSales)}</span></div>
+        <div class="summary-line"><span>Egresos totales</span><span class="mono" style="color:var(--color-danger);">${formatARS(c.totalExpenses)}</span></div>
+        <div class="summary-line total"><span>Neto</span><span class="mono">${formatARS(c.netResult)}</span></div>
+      </div>
+
+      ${c.notes ? `<p style="font-size:0.84rem;color:var(--color-text-secondary);margin:8px 0 0;">${escapeHTML(c.notes)}</p>` : ''}
+
+      <div class="modal-footer">
+        <button type="button" id="btnCopyWhatsApp" class="btn btn-secondary">
+          ${ICONS.copy} WhatsApp
+        </button>
+        <button type="button" class="btn btn-primary" data-close-modal>Cerrar</button>
+      </div>
+    `);
+
+    document.getElementById('btnCopyWhatsApp').addEventListener('click', () => {
+      const msg = [
+        `*AMSTERDAM · CIERRE DE CAJA*`,
+        `${br ? br.name : c.branchId} · ${formatDateFull(c.date)} (${c.closedAt})`,
+        `Responsable: ${c.user}`,
+        `Ventas: ${formatARS(c.totalSales)} | Egresos: ${formatARS(c.totalExpenses)}`,
+        `Efectivo esperado: ${formatARS(c.expectedCash)}`,
+        `Efectivo contado: ${formatARS(c.countedCash)}`,
+        `Diferencia: ${diffText}`,
+        c.notes ? `Nota: ${c.notes}` : ''
+      ].filter(Boolean).join('\n');
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(msg).then(() => {
+          this.showToast('Copiado para WhatsApp', 'success');
+        });
+      }
+    });
+  },
+
+  /* ========================================================================
+     VISTA 4: CATÁLOGO
+     ======================================================================== */
+  renderCatalogoView() {
+    const soldMap = {};
+    Store.state.movements.filter(m => m.type === 'ingreso').forEach(m => {
+      if (!m.productId) return;
+      if (!soldMap[m.productId]) soldMap[m.productId] = { qty: 0, total: 0 };
+      soldMap[m.productId].qty += (Number(m.quantity) || 1);
+      soldMap[m.productId].total += m.amount;
+    });
+
+    const filtered = Store.state.products.filter(p => {
+      if (this.catalogCategory !== 'all' && p.category !== this.catalogCategory) return false;
+      if (this.catalogSearch.trim() && !p.name.toLowerCase().includes(this.catalogSearch.trim().toLowerCase())) return false;
+      return true;
+    });
+
+    const main = document.getElementById('mainContent');
+    main.innerHTML = `
+      <div class="page-container">
+        <div class="page-header">
+          <h1 class="page-title">Catálogo</h1>
+          <div class="filter-bar">
+            <select id="catFilterSelect" class="filter-select" aria-label="Categoría">
+              <option value="all" ${this.catalogCategory === 'all' ? 'selected' : ''}>Todas</option>
+              ${AMSTERDAM_CONFIG.productCategories.map(cat => `
+                <option value="${escapeHTML(cat)}" ${this.catalogCategory === cat ? 'selected' : ''}>${escapeHTML(cat)}</option>
+              `).join('')}
+            </select>
+            <input type="search" id="catSearchInput" class="filter-select" placeholder="Buscar..." value="${escapeHTML(this.catalogSearch)}" style="width:155px;" />
+            ${this.user.role === 'owner' ? `
+              <button type="button" id="btnAddProduct" class="btn btn-primary btn-sm">${ICONS.plus} Nuevo</button>
+            ` : ''}
+          </div>
+        </div>
+
+        <section class="card" style="padding:8px 0;">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Producto</th>
+                  <th>Categoría</th>
+                  <th>Precio</th>
+                  <th>Unid.</th>
+                  <th>Total</th>
+                  ${this.user.role === 'owner' ? '<th></th>' : ''}
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered.map(p => {
+                  const st = soldMap[p.id] || { qty: 0, total: 0 };
+                  return `
+                    <tr>
+                      <td><strong>${escapeHTML(p.name)}</strong></td>
+                      <td><span class="badge badge-neutral">${escapeHTML(p.category)}</span></td>
+                      <td class="mono" style="font-weight:700;">${formatARS(p.price)}</td>
+                      <td class="mono">${st.qty}</td>
+                      <td class="mono">${formatARS(st.total)}</td>
+                      ${this.user.role === 'owner' ? `
+                        <td><button type="button" class="btn btn-ghost btn-sm" data-edit-price="${p.id}">Editar</button></td>
+                      ` : ''}
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    `;
+
+    document.getElementById('catFilterSelect').addEventListener('change', (e) => {
+      this.catalogCategory = e.target.value;
+      this.renderCatalogoView();
+    });
+
+    document.getElementById('catSearchInput').addEventListener('input', (e) => {
+      this.catalogSearch = e.target.value;
+      this.renderCatalogoView();
+      const inp = document.getElementById('catSearchInput');
+      if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+    });
+
+    const btnAdd = document.getElementById('btnAddProduct');
+    if (btnAdd) btnAdd.addEventListener('click', () => this.openModalAddProduct());
+
+    document.querySelectorAll('[data-edit-price]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const pid = btn.getAttribute('data-edit-price');
+        const prod = Store.state.products.find(x => x.id === pid);
+        if (!prod) return;
+        const val = prompt(`Nuevo precio para "${prod.name}":`, prod.price);
+        if (val !== null && Number(val) > 0) {
+          Store.updateProductPrice(pid, Number(val));
+          this.showToast('Precio actualizado', 'success');
+          this.renderCatalogoView();
+        }
+      });
+    });
+  },
+
+  openModalAddProduct() {
+    this.showModal(`
+      <div class="modal-header">
+        <h3 class="modal-title">Nuevo Producto</h3>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Cerrar">${ICONS.close}</button>
+      </div>
+      <form id="formNewProduct">
+        <div class="form-group">
+          <label for="newProdName" class="form-label">Nombre</label>
+          <input type="text" id="newProdName" class="form-control" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="newProdCat" class="form-label">Categoría</label>
+            <select id="newProdCat" class="form-control">
+              ${AMSTERDAM_CONFIG.productCategories.map(c => `<option value="${escapeHTML(c)}">${escapeHTML(c)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="newProdPrice" class="form-label">Precio ($)</label>
+            <input type="number" id="newProdPrice" class="form-control mono" min="1" required />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar</button>
+        </div>
+      </form>
+    `);
+
+    document.getElementById('formNewProduct').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('newProdName').value.trim();
+      const category = document.getElementById('newProdCat').value;
+      const price = Number(document.getElementById('newProdPrice').value) || 0;
+      if (!name || price <= 0) return;
+      Store.addProduct({ name, category, price });
+      this.closeModal();
+      this.showToast('Producto agregado', 'success');
+      this.renderCatalogoView();
+    });
+  },
+
+  /* ========================================================================
+     CSV & TOASTS
+     ======================================================================== */
+  exportMovementsCSV(movs) {
+    const header = ['Fecha', 'Hora', 'Sucursal', 'Tipo', 'Concepto', 'Categoria', 'Cantidad', 'Medio', 'Monto', 'Usuario', 'Nota'];
+    const rows = movs.map(m => {
+      const br = Store.getBranch(m.branchId);
+      const pay = Store.getPayment(m.paymentMethod);
+      return [
+        m.date,
+        m.time,
+        br ? br.name : m.branchId,
+        m.type,
+        `"${(m.productName || '').replace(/"/g, '""')}"`,
+        `"${(m.category || '').replace(/"/g, '""')}"`,
+        m.quantity || 1,
+        pay.label,
+        m.type === 'egreso' ? -m.amount : m.amount,
+        m.user,
+        `"${(m.note || '').replace(/"/g, '""')}"`
+      ].join(',');
+    });
+
+    const csv = '\uFEFF' + [header.join(','), ...rows].join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `amsterdam_caja_${Store.getTodayStr()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    this.showToast('CSV descargado', 'success');
+  },
+
+  showToast(message, type = 'default') {
+    const container = document.getElementById('toastContainer');
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.textContent = message;
+    container.appendChild(el);
+    setTimeout(() => {
+      el.style.opacity = '0';
+      el.style.transition = 'opacity 200ms ease';
+      setTimeout(() => el.remove(), 220);
+    }, 2500);
+  }
+};
+
+document.addEventListener('DOMContentLoaded', () => App.init());
