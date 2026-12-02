@@ -1,59 +1,98 @@
 /* ==========================================================================
-   Amsterdam Love Store — Persistencia en localStorage y Helpers
+   Amsterdam Love Store — Cliente API (PHP + MySQL) y Helpers
    ========================================================================== */
 
-const STORAGE_KEY = 'amsterdam_caja_state_v1';
-const SESSION_KEY = 'amsterdam_caja_session_v1';
-
 const Store = {
-  state: null,
+  state: {
+    serverDate: null,
+    serverTime: null,
+    user: null,
+    products: [],
+    registers: {},
+    movements: [],
+    closures: [],
+    users: []
+  },
 
-  init() {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.version === 1 && Array.isArray(parsed.movements)) {
-          this.state = parsed;
-          return this.state;
-        }
-      } catch (err) {
-        console.warn('Error leyendo localStorage, restaurando datos demo:', err);
-      }
+  async api(url, options = {}) {
+    const res = await fetch(url, {
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(options.headers || {})
+      },
+      ...options
+    });
+
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      throw new Error('Respuesta inválida del servidor. Verificá que el sitio esté corriendo en PHP.');
     }
-    return this.resetDemo();
+
+    if (!res.ok || !data.ok) {
+      const err = new Error(data?.error || `Error del servidor (${res.status})`);
+      err.status = res.status;
+      throw err;
+    }
+
+    return data;
   },
 
-  save() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(this.state));
+  async checkSession() {
+    const data = await this.api('api/auth.php', { method: 'GET' });
+    this.state.user = data.user || null;
+    return this.state.user;
   },
 
-  resetDemo() {
-    this.state = buildInitialSeedState();
-    this.save();
+  async login(username, password) {
+    const data = await this.api('api/auth.php?action=login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password })
+    });
+    this.state.user = data.user;
+    return data.user;
+  },
+
+  async logout() {
+    try {
+      await this.api('api/auth.php?action=logout', { method: 'POST' });
+    } catch {
+      // ignore network error on logout
+    }
+    this.state = {
+      serverDate: null,
+      serverTime: null,
+      user: null,
+      products: [],
+      registers: {},
+      movements: [],
+      closures: [],
+      users: []
+    };
+  },
+
+  async load() {
+    const data = await this.api('api/bootstrap.php', { method: 'GET' });
+    if (Array.isArray(data.branches) && data.branches.length > 0) {
+      AMSTERDAM_CONFIG.branches = data.branches;
+    }
+    this.state = {
+      serverDate: data.serverDate,
+      serverTime: data.serverTime,
+      user: data.user,
+      products: data.products || [],
+      registers: data.registers || {},
+      movements: data.movements || [],
+      closures: data.closures || [],
+      users: data.users || []
+    };
     return this.state;
   },
 
-  getSession() {
-    try {
-      const raw = localStorage.getItem(SESSION_KEY);
-      if (!raw) return null;
-      const userId = JSON.parse(raw).userId;
-      return AMSTERDAM_CONFIG.users.find(u => u.id === userId) || null;
-    } catch {
-      return null;
-    }
-  },
-
-  setSession(user) {
-    if (!user) {
-      localStorage.removeItem(SESSION_KEY);
-    } else {
-      localStorage.setItem(SESSION_KEY, JSON.stringify({ userId: user.id }));
-    }
-  },
-
   getTodayStr() {
+    if (this.state.serverDate) return this.state.serverDate;
     const d = new Date();
     const y = d.getFullYear();
     const m = String(d.getMonth() + 1).padStart(2, '0');
@@ -61,22 +100,25 @@ const Store = {
     return `${y}-${m}-${day}`;
   },
 
-  getNowTimeStr() {
-    const d = new Date();
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
-  },
-
   getBranch(branchId) {
-    return AMSTERDAM_CONFIG.branches.find(b => b.id === branchId);
+    return AMSTERDAM_CONFIG.branches.find(b => b.id === branchId) || {
+      id: branchId,
+      name: branchId,
+      shortName: branchId,
+      address: '',
+      color: '#64748B'
+    };
   },
 
   getPayment(payId) {
-    return AMSTERDAM_CONFIG.paymentMethods.find(p => p.id === payId) || { id: payId, label: payId, isCash: false, color: '#64748B' };
+    return AMSTERDAM_CONFIG.paymentMethods.find(p => p.id === payId) || {
+      id: payId,
+      label: payId,
+      isCash: false,
+      color: '#64748B'
+    };
   },
 
-  /**
-   * Computes live register summary for a branch on its active date (or today).
-   */
   getRegisterSummary(branchId) {
     const reg = this.state.registers[branchId] || {
       isOpen: false,
@@ -129,78 +171,71 @@ const Store = {
     };
   },
 
-  openRegister(branchId, openingCash, userName) {
-    this.state.registers[branchId] = {
-      isOpen: true,
-      date: this.getTodayStr(),
-      openedAt: this.getNowTimeStr(),
-      openedBy: userName,
-      openingCash: Number(openingCash) || 0
-    };
-    this.save();
+  async openRegister(branchId, openingCash) {
+    await this.api('api/registers.php?action=open', {
+      method: 'POST',
+      body: JSON.stringify({ branchId, openingCash: Number(openingCash) || 0 })
+    });
+    await this.load();
   },
 
-  addMovement(mov) {
-    const id = `m_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-    this.state.movements.unshift({ id, ...mov });
-    this.save();
-    return id;
+  async addMovement(mov) {
+    const data = await this.api('api/movements.php', {
+      method: 'POST',
+      body: JSON.stringify(mov)
+    });
+    await this.load();
+    return data.movement;
   },
 
-  deleteMovement(movId) {
-    this.state.movements = this.state.movements.filter(m => m.id !== movId);
-    this.save();
+  async deleteMovement(movId) {
+    await this.api(`api/movements.php?id=${encodeURIComponent(movId)}`, {
+      method: 'DELETE'
+    });
+    await this.load();
   },
 
-  closeRegister(branchId, countedCash, notes, userName) {
-    const summary = this.getRegisterSummary(branchId);
-    const counted = Number(countedCash) || 0;
-    const difference = counted - summary.expectedCash;
-
-    const closure = {
-      id: `c_${Date.now()}_${branchId}`,
-      date: summary.dateStr,
-      closedAt: this.getNowTimeStr(),
-      branchId,
-      user: userName,
-      openingCash: summary.openingCash,
-      cashIn: summary.cashIn,
-      cashOut: summary.cashOut,
-      expectedCash: summary.expectedCash,
-      countedCash: counted,
-      difference,
-      totalSales: summary.totalSales,
-      totalExpenses: summary.totalExpenses,
-      netResult: summary.netResult,
-      byPayment: { ...summary.byPayment },
-      notes: notes || ''
-    };
-
-    this.state.closures.unshift(closure);
-    this.state.registers[branchId] = {
-      isOpen: false,
-      date: summary.dateStr,
-      openedAt: null,
-      openedBy: null,
-      openingCash: 0
-    };
-    this.save();
-    return closure;
+  async closeRegister(branchId, countedCash, notes) {
+    const data = await this.api('api/registers.php?action=close', {
+      method: 'POST',
+      body: JSON.stringify({ branchId, countedCash: Number(countedCash) || 0, notes: notes || '' })
+    });
+    await this.load();
+    return data.closure;
   },
 
-  addProduct(product) {
-    const id = `p_${Date.now()}`;
-    this.state.products.unshift({ id, ...product });
-    this.save();
-    return id;
+  async addProduct(product) {
+    const data = await this.api('api/products.php', {
+      method: 'POST',
+      body: JSON.stringify(product)
+    });
+    await this.load();
+    return data.product;
   },
 
-  updateProductPrice(productId, newPrice) {
-    const prod = this.state.products.find(p => p.id === productId);
-    if (prod) {
-      prod.price = Number(newPrice) || prod.price;
-      this.save();
-    }
+  async updateProductPrice(productId, newPrice) {
+    await this.api('api/products.php', {
+      method: 'PUT',
+      body: JSON.stringify({ id: productId, price: Number(newPrice) || 0 })
+    });
+    await this.load();
+  },
+
+  async createUser(payload) {
+    const data = await this.api('api/users.php', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+    await this.load();
+    return data.user;
+  },
+
+  async updateUser(payload) {
+    await this.api('api/users.php', {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+    await this.load();
   }
 };
 

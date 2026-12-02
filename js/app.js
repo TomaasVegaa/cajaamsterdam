@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Amsterdam Love Store — Lógica Principal de la Aplicación
+   Amsterdam Love Store — Lógica Principal (Conectada a PHP + MySQL)
    ========================================================================== */
 
 const ICONS = {
@@ -7,6 +7,7 @@ const ICONS = {
   caja: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg>`,
   arqueos: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`,
   catalogo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
+  users: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
   plus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
   minus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
   arrowUp: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>`,
@@ -32,70 +33,82 @@ const App = {
   catalogCategory: 'all',
   catalogSearch: '',
   _escHandler: null,
+  _syncTimer: null,
+  _isSyncing: false,
 
-  init() {
-    Store.init();
+  async init() {
     this.bindGlobalEvents();
-
-    const savedUser = Store.getSession();
-    if (savedUser) {
-      this.loginSuccess(savedUser);
-    } else {
+    try {
+      const user = await Store.checkSession();
+      if (user) {
+        await this.enterApp(user);
+      } else {
+        this.showLogin();
+      }
+    } catch (err) {
       this.showLogin();
+      this.showToast(err.message || 'No se pudo conectar al servidor', 'error');
     }
   },
 
   bindGlobalEvents() {
-    document.getElementById('loginForm').addEventListener('submit', (e) => {
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
       e.preventDefault();
       const username = document.getElementById('loginUser').value.trim().toLowerCase();
-      const password = document.getElementById('loginPass').value.trim();
-      const found = AMSTERDAM_CONFIG.users.find(
-        u => u.username === username && u.password === password
-      );
+      const password = document.getElementById('loginPass').value;
       const errEl = document.getElementById('loginError');
-      if (!found) {
-        errEl.textContent = 'Credenciales incorrectas.';
+      const btn = document.getElementById('btnLoginSubmit');
+
+      if (!username || !password) {
+        errEl.textContent = 'Ingresá usuario y contraseña.';
         errEl.classList.remove('hidden');
         return;
       }
-      errEl.classList.add('hidden');
-      this.loginSuccess(found);
-    });
 
-    document.querySelectorAll('[data-quick-login]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const uname = btn.getAttribute('data-quick-login');
-        const user = AMSTERDAM_CONFIG.users.find(u => u.username === uname);
-        if (user) this.loginSuccess(user);
-      });
+      errEl.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Ingresando...';
+
+      try {
+        const user = await Store.login(username, password);
+        await this.enterApp(user);
+      } catch (err) {
+        errEl.textContent = err.message || 'Credenciales incorrectas.';
+        errEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Ingresar';
+      }
     });
 
     document.getElementById('btnLogoutDesktop').addEventListener('click', () => this.logout());
     document.getElementById('btnLogoutMobile').addEventListener('click', () => this.logout());
+    document.getElementById('btnSyncMobile').addEventListener('click', () => this.syncNow(true));
   },
 
   showLogin() {
+    this.stopAutoSync();
     document.getElementById('loginScreen').classList.remove('hidden');
     document.getElementById('appShell').classList.add('hidden');
   },
 
-  loginSuccess(user) {
+  async enterApp(user) {
     this.user = user;
-    Store.setSession(user);
+    await Store.load();
 
     document.getElementById('loginScreen').classList.add('hidden');
     document.getElementById('appShell').classList.remove('hidden');
 
+    const roleText = user.role === 'owner' ? 'Dueño' : Store.getBranch(user.branchId).shortName;
     document.getElementById('sidebarAvatar').textContent = user.name.charAt(0).toUpperCase();
     document.getElementById('sidebarUserName').textContent = user.name;
-    document.getElementById('sidebarUserRole').textContent = user.role === 'owner' ? 'Dueño' : Store.getBranch(user.branchId).shortName;
-    document.getElementById('mobileUserSubtitle').textContent = `${user.name} · ${user.role === 'owner' ? 'Dueño' : Store.getBranch(user.branchId).shortName}`;
+    document.getElementById('sidebarUserRole').textContent = roleText;
+    document.getElementById('mobileUserSubtitle').textContent = `${user.name} · ${roleText}`;
 
     if (user.role === 'owner') {
       this.currentView = 'dashboard';
       this.dashBranch = 'all';
-      this.cajaBranch = 'tucuman';
+      this.cajaBranch = AMSTERDAM_CONFIG.branches[0]?.id || 'tucuman';
       this.arqueosBranch = 'all';
     } else {
       this.currentView = 'caja';
@@ -105,16 +118,65 @@ const App = {
 
     this.renderNav();
     this.renderView();
+    this.startAutoSync();
   },
 
-  logout() {
+  async logout() {
+    this.stopAutoSync();
     this.closeModal();
     DashboardCharts.destroyAll();
+    await Store.logout();
     this.user = null;
-    Store.setSession(null);
     document.getElementById('loginUser').value = '';
     document.getElementById('loginPass').value = '';
     this.showLogin();
+  },
+
+  startAutoSync() {
+    this.stopAutoSync();
+    // Sincronización automática cada 15 segundos entre PC y celular
+    this._syncTimer = setInterval(() => {
+      if (document.hidden) return;
+      if (document.getElementById('modalRoot').innerHTML !== '') return;
+      const activeTag = document.activeElement?.tagName;
+      if (activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA') return;
+      this.syncNow(false);
+    }, 15000);
+  },
+
+  stopAutoSync() {
+    if (this._syncTimer) {
+      clearInterval(this._syncTimer);
+      this._syncTimer = null;
+    }
+  },
+
+  async syncNow(showFeedback = false) {
+    if (!this.user || this._isSyncing) return;
+    this._isSyncing = true;
+    try {
+      await Store.load();
+      this.renderView();
+      if (showFeedback) this.showToast('Datos actualizados', 'success');
+    } catch (err) {
+      if (err.status === 401) {
+        this.showToast('Tu sesión expiró', 'error');
+        await this.logout();
+      } else if (showFeedback) {
+        this.showToast(err.message || 'Error al sincronizar', 'error');
+      }
+    } finally {
+      this._isSyncing = false;
+    }
+  },
+
+  handleApiError(err) {
+    if (err && err.status === 401) {
+      this.showToast('Tu sesión expiró', 'error');
+      this.logout();
+      return;
+    }
+    this.showToast(err?.message || 'Error de conexión', 'error');
   },
 
   getNavItems() {
@@ -123,7 +185,8 @@ const App = {
         { id: 'dashboard', label: 'Resumen', icon: ICONS.dashboard },
         { id: 'caja', label: 'Caja', icon: ICONS.caja },
         { id: 'arqueos', label: 'Arqueos', icon: ICONS.arqueos },
-        { id: 'catalogo', label: 'Catálogo', icon: ICONS.catalogo }
+        { id: 'catalogo', label: 'Catálogo', icon: ICONS.catalogo },
+        { id: 'usuarios', label: 'Usuarios', icon: ICONS.users }
       ];
     }
     return [
@@ -172,6 +235,8 @@ const App = {
       this.renderArqueosView();
     } else if (this.currentView === 'catalogo') {
       this.renderCatalogoView();
+    } else if (this.currentView === 'usuarios' && this.user.role === 'owner') {
+      this.renderUsuariosView();
     }
   },
 
@@ -219,7 +284,6 @@ const App = {
       return acc + (s.reg.isOpen ? s.expectedCash : 0);
     }, 0);
 
-    // Top 5 products
     const prodStats = {};
     sales.forEach(m => {
       const key = m.productName || 'Venta libre';
@@ -253,13 +317,15 @@ const App = {
               <button type="button" class="${this.dashPeriod === 'all' ? 'active' : ''}" data-period="all">Todo</button>
             </div>
 
+            <button type="button" id="btnSyncDash" class="btn btn-secondary btn-sm" title="Actualizar ahora">
+              ${ICONS.refresh}
+            </button>
             <button type="button" id="btnExportCSV" class="btn btn-secondary btn-sm" title="Exportar CSV">
               ${ICONS.download} CSV
             </button>
           </div>
         </div>
 
-        <!-- KPIs -->
         <section class="kpi-grid">
           <div class="kpi-card highlight">
             <div class="kpi-label">Ingresos</div>
@@ -281,11 +347,10 @@ const App = {
           </div>
         </section>
 
-        <!-- Sucursales hoy -->
         <section class="branch-grid">
           ${AMSTERDAM_CONFIG.branches.map(b => {
-      const s = Store.getRegisterSummary(b.id);
-      return `
+            const s = Store.getRegisterSummary(b.id);
+            return `
               <div class="branch-card" data-open-branch="${b.id}" role="button" tabindex="0">
                 <div class="branch-card-top">
                   <div class="branch-name">${escapeHTML(b.shortName)}</div>
@@ -306,10 +371,9 @@ const App = {
                 </div>
               </div>
             `;
-    }).join('')}
+          }).join('')}
         </section>
 
-        <!-- Charts 1 -->
         <section class="charts-grid">
           <div class="card">
             <div class="card-header">
@@ -330,7 +394,6 @@ const App = {
           </div>
         </section>
 
-        <!-- Charts 2 -->
         <section class="charts-grid charts-grid-equal">
           <div class="card">
             <div class="card-header">
@@ -351,7 +414,6 @@ const App = {
           </div>
         </section>
 
-        <!-- Top Products & Variances -->
         <section class="charts-grid">
           <div class="card">
             <div class="card-header">
@@ -360,8 +422,8 @@ const App = {
             ${topProducts.length === 0 ? `<div class="empty-state">Sin ventas en este período.</div>` : `
               <div class="ranking-list">
                 ${topProducts.map((p, idx) => {
-      const pct = Math.max(8, Math.round((p.total / maxProdTotal) * 100));
-      return `
+                  const pct = Math.max(8, Math.round((p.total / maxProdTotal) * 100));
+                  return `
                     <div class="ranking-item">
                       <div class="ranking-row">
                         <div class="ranking-name">
@@ -377,44 +439,36 @@ const App = {
                       </div>
                     </div>
                   `;
-    }).join('')}
+                }).join('')}
               </div>
             `}
           </div>
 
-          <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:14px;">
-            <div>
-              <div class="card-header">
-                <h2 class="card-title">Diferencias de caja</h2>
-              </div>
-              ${recentVariance.length === 0 ? `
-                <span class="badge badge-success">Todo cuadrado</span>
-              ` : `
-                <div class="movement-list">
-                  ${recentVariance.map(c => {
-      const br = Store.getBranch(c.branchId);
-      const isNeg = c.difference < 0;
-      return `
-                      <div class="movement-item" style="padding:10px 12px;">
-                        <div>
-                          <div class="movement-title">${escapeHTML(br ? br.shortName : c.branchId)}</div>
-                          <div class="movement-meta">${formatDateShort(c.date)} · ${escapeHTML(c.user)}</div>
-                        </div>
-                        <span class="badge ${isNeg ? 'badge-danger' : 'badge-warning'} mono">
-                          ${isNeg ? '' : '+'}${formatARS(c.difference)}
-                        </span>
+          <div class="card">
+            <div class="card-header">
+              <h2 class="card-title">Diferencias de caja</h2>
+            </div>
+            ${recentVariance.length === 0 ? `
+              <span class="badge badge-success">Todo cuadrado</span>
+            ` : `
+              <div class="movement-list">
+                ${recentVariance.map(c => {
+                  const br = Store.getBranch(c.branchId);
+                  const isNeg = c.difference < 0;
+                  return `
+                    <div class="movement-item" style="padding:10px 12px;">
+                      <div>
+                        <div class="movement-title">${escapeHTML(br ? br.shortName : c.branchId)}</div>
+                        <div class="movement-meta">${formatDateShort(c.date)} · ${escapeHTML(c.user)}</div>
                       </div>
-                    `;
-    }).join('')}
-                </div>
-              `}
-            </div>
-
-            <div style="display:flex;justify-content:flex-end;">
-              <button type="button" id="btnResetDemo" class="btn btn-ghost btn-sm">
-                ${ICONS.refresh} Reiniciar demo
-              </button>
-            </div>
+                      <span class="badge ${isNeg ? 'badge-danger' : 'badge-warning'} mono">
+                        ${isNeg ? '' : '+'}${formatARS(c.difference)}
+                      </span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
           </div>
         </section>
       </div>
@@ -443,14 +497,8 @@ const App = {
       card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } });
     });
 
+    document.getElementById('btnSyncDash').addEventListener('click', () => this.syncNow(true));
     document.getElementById('btnExportCSV').addEventListener('click', () => this.exportMovementsCSV(movs));
-    document.getElementById('btnResetDemo').addEventListener('click', () => {
-      if (confirm('¿Restaurar los datos demo iniciales?')) {
-        Store.resetDemo();
-        this.showToast('Demo reiniciada', 'success');
-        this.renderView();
-      }
-    });
 
     const movsForTrend = Store.state.movements.filter(m => this.dashBranch === 'all' || m.branchId === this.dashBranch);
     DashboardCharts.renderAll({ movements: movs, selectedBranch: this.dashBranch });
@@ -489,18 +537,20 @@ const App = {
       <div class="page-container">
         <div class="page-header">
           <h1 class="page-title">Caja · ${escapeHTML(branch.shortName)}</h1>
-          ${this.user.role === 'owner' ? `
-            <div class="filter-bar">
+          <div class="filter-bar">
+            ${this.user.role === 'owner' ? `
               <select id="cajaBranchSelect" class="filter-select" aria-label="Sucursal">
                 ${AMSTERDAM_CONFIG.branches.map(b => `
                   <option value="${b.id}" ${this.cajaBranch === b.id ? 'selected' : ''}>${escapeHTML(b.shortName)}</option>
                 `).join('')}
               </select>
-            </div>
-          ` : ''}
+            ` : ''}
+            <button type="button" id="btnSyncCaja" class="btn btn-secondary btn-sm" title="Actualizar ahora">
+              ${ICONS.refresh}
+            </button>
+          </div>
         </div>
 
-        <!-- Compact Status Strip -->
         <div class="caja-status-bar">
           <div class="caja-status-info">
             <span class="badge ${isOpen ? 'badge-success' : 'badge-neutral'}">
@@ -518,7 +568,6 @@ const App = {
           ` : ''}
         </div>
 
-        <!-- KPIs -->
         <section class="kpi-grid">
           <div class="kpi-card highlight">
             <div class="kpi-label">Efectivo en caja</div>
@@ -539,7 +588,6 @@ const App = {
           </div>
         </section>
 
-        <!-- Actions -->
         <div class="caja-actions-row">
           <button type="button" id="btnNewSale" class="btn btn-success" ${!isOpen ? 'disabled' : ''}>
             ${ICONS.plus} Venta
@@ -552,7 +600,6 @@ const App = {
           </button>
         </div>
 
-        <!-- Movements -->
         <section class="card">
           <div class="card-header" style="flex-wrap:wrap;">
             <h2 class="card-title">Movimientos (${filteredMovs.length})</h2>
@@ -571,9 +618,9 @@ const App = {
           ` : `
             <div class="movement-list">
               ${filteredMovs.map(m => {
-      const pay = Store.getPayment(m.paymentMethod);
-      const isInc = m.type === 'ingreso';
-      return `
+                const pay = Store.getPayment(m.paymentMethod);
+                const isInc = m.type === 'ingreso';
+                return `
                   <div class="movement-item">
                     <div class="movement-left">
                       <div class="movement-icon ${m.type}" aria-hidden="true">
@@ -602,7 +649,7 @@ const App = {
                     </div>
                   </div>
                 `;
-    }).join('')}
+              }).join('')}
             </div>
           `}
         </section>
@@ -616,6 +663,8 @@ const App = {
         this.renderCajaView();
       });
     }
+
+    document.getElementById('btnSyncCaja').addEventListener('click', () => this.syncNow(true));
 
     const btnOpen = document.getElementById('btnOpenCaja');
     if (btnOpen) btnOpen.addEventListener('click', () => this.openModalApertura());
@@ -639,18 +688,21 @@ const App = {
     });
 
     document.querySelectorAll('[data-del-mov]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        if (confirm('¿Eliminar este movimiento?')) {
-          Store.deleteMovement(btn.getAttribute('data-del-mov'));
+      btn.addEventListener('click', async () => {
+        if (!confirm('¿Eliminar este movimiento?')) return;
+        try {
+          await Store.deleteMovement(btn.getAttribute('data-del-mov'));
           this.showToast('Eliminado', 'success');
           this.renderCajaView();
+        } catch (err) {
+          this.handleApiError(err);
         }
       });
     });
   },
 
   /* ========================================================================
-     MODALES (Con cierre en X, Cancelar, fondo y tecla Escape)
+     MODALES
      ======================================================================== */
   showModal(html) {
     this.closeModal();
@@ -661,7 +713,6 @@ const App = {
       if (e.target.id === 'modalBackdrop') this.closeModal();
     });
 
-    // Bind ALL close/cancel buttons inside modal
     root.querySelectorAll('[data-close-modal]').forEach(btn => {
       btn.addEventListener('click', () => this.closeModal());
     });
@@ -699,13 +750,20 @@ const App = {
       </form>
     `);
 
-    document.getElementById('formApertura').addEventListener('submit', (e) => {
+    document.getElementById('formApertura').addEventListener('submit', async (e) => {
       e.preventDefault();
       const amount = Number(document.getElementById('openingCashInput').value) || 0;
-      Store.openRegister(this.cajaBranch, amount, this.user.name);
-      this.closeModal();
-      this.showToast(`Caja abierta (${formatARS(amount)})`, 'success');
-      this.renderCajaView();
+      const btn = e.target.querySelector('[type="submit"]');
+      btn.disabled = true;
+      try {
+        await Store.openRegister(this.cajaBranch, amount);
+        this.closeModal();
+        this.showToast(`Caja abierta (${formatARS(amount)})`, 'success');
+        this.renderCajaView();
+      } catch (err) {
+        btn.disabled = false;
+        this.handleApiError(err);
+      }
     });
   },
 
@@ -818,7 +876,7 @@ const App = {
     const totalRow = document.getElementById('saleTotalRow');
     const preview = document.getElementById('saleTotalPreview');
 
-    let discountType = 'percent'; // 'percent' | 'fixed'
+    let discountType = 'percent';
 
     const calcSaleTotals = () => {
       const q = Math.max(1, Number(inpQty.value) || 1);
@@ -944,7 +1002,7 @@ const App = {
 
       dropdown.querySelectorAll('[data-prod-id]').forEach(btn => {
         btn.addEventListener('click', () => {
-          const prod = products.find(p => p.id === btn.getAttribute('data-prod-id'));
+          const prod = products.find(p => String(p.id) === btn.getAttribute('data-prod-id'));
           if (prod) selectProduct(prod);
         });
       });
@@ -979,10 +1037,7 @@ const App = {
       const isOpen = !dropdown.classList.contains('hidden');
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        if (!isOpen) {
-          renderDropdown();
-          return;
-        }
+        if (!isOpen) { renderDropdown(); return; }
         if (currentMatches.length > 0) {
           activeIndex = (activeIndex + 1) % currentMatches.length;
           updateActiveOption();
@@ -1033,11 +1088,9 @@ const App = {
     });
 
     [inpQty, inpPrice, inpDisc].forEach(el => el.addEventListener('input', recalc));
-
-    // Focus search box immediately for fast entry
     searchInp.focus();
 
-    document.getElementById('formVenta').addEventListener('submit', (e) => {
+    document.getElementById('formVenta').addEventListener('submit', async (e) => {
       e.preventDefault();
       const rawName = searchInp.value.trim();
       if (!rawName) {
@@ -1057,30 +1110,34 @@ const App = {
         return;
       }
 
-      const reg = Store.state.registers[this.cajaBranch];
-      Store.addMovement({
-        branchId: this.cajaBranch,
-        date: reg.date || Store.getTodayStr(),
-        time: Store.getNowTimeStr(),
-        type: 'ingreso',
-        productId: prodObj ? prodObj.id : null,
-        productName: prodName,
-        category,
-        quantity: totals.q,
-        unitPrice: totals.pr,
-        discountType,
-        discountValue: totals.rawDisc,
-        discountAmount: totals.discountAmount,
-        discountPct: totals.discountPct,
-        amount: totals.total,
-        paymentMethod: selPay.value,
-        note: document.getElementById('saleNote').value.trim(),
-        user: this.user.name
-      });
+      const btn = e.target.querySelector('[type="submit"]');
+      btn.disabled = true;
 
-      this.closeModal();
-      this.showToast(`Venta: ${formatARS(totals.total)}`, 'success');
-      this.renderCajaView();
+      try {
+        await Store.addMovement({
+          branchId: this.cajaBranch,
+          type: 'ingreso',
+          productId: prodObj ? prodObj.id : null,
+          productName: prodName,
+          category,
+          quantity: totals.q,
+          unitPrice: totals.pr,
+          discountType,
+          discountValue: totals.rawDisc,
+          discountAmount: totals.discountAmount,
+          discountPct: totals.discountPct,
+          amount: totals.total,
+          paymentMethod: selPay.value,
+          note: document.getElementById('saleNote').value.trim()
+        });
+
+        this.closeModal();
+        this.showToast(`Venta: ${formatARS(totals.total)}`, 'success');
+        this.renderCajaView();
+      } catch (err) {
+        btn.disabled = false;
+        this.handleApiError(err);
+      }
     });
   },
 
@@ -1125,7 +1182,7 @@ const App = {
       </form>
     `);
 
-    document.getElementById('formEgreso').addEventListener('submit', (e) => {
+    document.getElementById('formEgreso').addEventListener('submit', async (e) => {
       e.preventDefault();
       const amount = Number(document.getElementById('expAmount').value) || 0;
       if (amount <= 0) {
@@ -1133,27 +1190,34 @@ const App = {
         return;
       }
       const cat = document.getElementById('expCat').value;
-      const reg = Store.state.registers[this.cajaBranch];
-      Store.addMovement({
-        branchId: this.cajaBranch,
-        date: reg.date || Store.getTodayStr(),
-        time: Store.getNowTimeStr(),
-        type: 'egreso',
-        productId: null,
-        productName: cat,
-        category: cat,
-        quantity: 1,
-        unitPrice: amount,
-        discountPct: 0,
-        amount,
-        paymentMethod: document.getElementById('expPay').value,
-        note: document.getElementById('expNote').value.trim(),
-        user: this.user.name
-      });
+      const btn = e.target.querySelector('[type="submit"]');
+      btn.disabled = true;
 
-      this.closeModal();
-      this.showToast(`Egreso: ${formatARS(amount)}`, 'success');
-      this.renderCajaView();
+      try {
+        await Store.addMovement({
+          branchId: this.cajaBranch,
+          type: 'egreso',
+          productId: null,
+          productName: cat,
+          category: cat,
+          quantity: 1,
+          unitPrice: amount,
+          discountType: 'percent',
+          discountValue: 0,
+          discountAmount: 0,
+          discountPct: 0,
+          amount,
+          paymentMethod: document.getElementById('expPay').value,
+          note: document.getElementById('expNote').value.trim()
+        });
+
+        this.closeModal();
+        this.showToast(`Egreso: ${formatARS(amount)}`, 'success');
+        this.renderCajaView();
+      } catch (err) {
+        btn.disabled = false;
+        this.handleApiError(err);
+      }
     });
   },
 
@@ -1257,15 +1321,23 @@ const App = {
     countedInp.addEventListener('input', updateDiff);
     updateDiff();
 
-    document.getElementById('formArqueo').addEventListener('submit', (e) => {
+    document.getElementById('formArqueo').addEventListener('submit', async (e) => {
       e.preventDefault();
       const counted = Number(countedInp.value) || 0;
       const notes = document.getElementById('arqueoNotes').value.trim();
-      const closure = Store.closeRegister(this.cajaBranch, counted, notes, this.user.name);
-      this.closeModal();
-      this.showToast('Caja cerrada', 'success');
-      this.openModalClosureDetail(closure);
-      this.renderCajaView();
+      const btn = e.target.querySelector('[type="submit"]');
+      btn.disabled = true;
+
+      try {
+        const closure = await Store.closeRegister(this.cajaBranch, counted, notes);
+        this.closeModal();
+        this.showToast('Caja cerrada', 'success');
+        this.openModalClosureDetail(closure);
+        this.renderCajaView();
+      } catch (err) {
+        btn.disabled = false;
+        this.handleApiError(err);
+      }
     });
   },
 
@@ -1315,13 +1387,13 @@ const App = {
                 </thead>
                 <tbody>
                   ${closures.map(c => {
-      const br = Store.getBranch(c.branchId);
-      const diffBadge = c.difference === 0
-        ? `<span class="badge badge-success mono">$ 0</span>`
-        : (c.difference > 0
-          ? `<span class="badge badge-warning mono">+${formatARS(c.difference)}</span>`
-          : `<span class="badge badge-danger mono">${formatARS(c.difference)}</span>`);
-      return `
+                    const br = Store.getBranch(c.branchId);
+                    const diffBadge = c.difference === 0
+                      ? `<span class="badge badge-success mono">$ 0</span>`
+                      : (c.difference > 0
+                        ? `<span class="badge badge-warning mono">+${formatARS(c.difference)}</span>`
+                        : `<span class="badge badge-danger mono">${formatARS(c.difference)}</span>`);
+                    return `
                       <tr>
                         <td class="mono" style="white-space:nowrap;">${formatDateShort(c.date)} <span style="color:var(--color-text-muted);font-size:0.75rem;">${escapeHTML(c.closedAt)}</span></td>
                         <td><strong>${escapeHTML(br ? br.shortName : c.branchId)}</strong></td>
@@ -1334,7 +1406,7 @@ const App = {
                         </td>
                       </tr>
                     `;
-    }).join('')}
+                  }).join('')}
                 </tbody>
               </table>
             </div>
@@ -1353,7 +1425,7 @@ const App = {
 
     document.querySelectorAll('[data-view-closure]').forEach(btn => {
       btn.addEventListener('click', () => {
-        const cl = Store.state.closures.find(x => x.id === btn.getAttribute('data-view-closure'));
+        const cl = Store.state.closures.find(x => String(x.id) === btn.getAttribute('data-view-closure'));
         if (cl) this.openModalClosureDetail(cl);
       });
     });
@@ -1467,8 +1539,8 @@ const App = {
               </thead>
               <tbody>
                 ${filtered.map(p => {
-      const st = soldMap[p.id] || { qty: 0, total: 0 };
-      return `
+                  const st = soldMap[p.id] || { qty: 0, total: 0 };
+                  return `
                     <tr>
                       <td><strong>${escapeHTML(p.name)}</strong></td>
                       <td><span class="badge badge-neutral">${escapeHTML(p.category)}</span></td>
@@ -1480,7 +1552,7 @@ const App = {
                       ` : ''}
                     </tr>
                   `;
-    }).join('')}
+                }).join('')}
               </tbody>
             </table>
           </div>
@@ -1500,19 +1572,22 @@ const App = {
       if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
     });
 
-    const btnAdd = document.getElementById('btnAddProduct');
-    if (btnAdd) btnAdd.addEventListener('click', () => this.openModalAddProduct());
+    document.getElementById('btnAddProduct').addEventListener('click', () => this.openModalAddProduct());
 
     document.querySelectorAll('[data-edit-price]').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const pid = btn.getAttribute('data-edit-price');
-        const prod = Store.state.products.find(x => x.id === pid);
+        const prod = Store.state.products.find(x => String(x.id) === pid);
         if (!prod) return;
         const val = prompt(`Nuevo precio para "${prod.name}":`, prod.price);
         if (val !== null && Number(val) > 0) {
-          Store.updateProductPrice(pid, Number(val));
-          this.showToast('Precio actualizado', 'success');
-          this.renderCatalogoView();
+          try {
+            await Store.updateProductPrice(prod.id, Number(val));
+            this.showToast('Precio actualizado', 'success');
+            this.renderCatalogoView();
+          } catch (err) {
+            this.handleApiError(err);
+          }
         }
       });
     });
@@ -1550,16 +1625,187 @@ const App = {
 
     document.getElementById('newProdName').focus();
 
-    document.getElementById('formNewProduct').addEventListener('submit', (e) => {
+    document.getElementById('formNewProduct').addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = document.getElementById('newProdName').value.trim();
       const category = document.getElementById('newProdCat').value;
       const price = Number(document.getElementById('newProdPrice').value) || 0;
       if (!name || price <= 0) return;
-      Store.addProduct({ name, category, price });
-      this.closeModal();
-      this.showToast('Producto agregado', 'success');
-      this.renderCatalogoView();
+
+      const btn = e.target.querySelector('[type="submit"]');
+      btn.disabled = true;
+      try {
+        await Store.addProduct({ name, category, price });
+        this.closeModal();
+        this.showToast('Producto agregado', 'success');
+        this.renderCatalogoView();
+      } catch (err) {
+        btn.disabled = false;
+        this.handleApiError(err);
+      }
+    });
+  },
+
+  /* ========================================================================
+     VISTA 5: USUARIOS (SOLO DUEÑO)
+     ======================================================================== */
+  renderUsuariosView() {
+    const users = Store.state.users || [];
+    const main = document.getElementById('mainContent');
+    main.innerHTML = `
+      <div class="page-container">
+        <div class="page-header">
+          <h1 class="page-title">Usuarios</h1>
+          <div class="filter-bar">
+            <button type="button" id="btnNewUser" class="btn btn-primary btn-sm">${ICONS.plus} Nuevo</button>
+          </div>
+        </div>
+
+        <section class="card" style="padding:8px 0;">
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Nombre</th>
+                  <th>Usuario</th>
+                  <th>Rol / Sucursal</th>
+                  <th>Estado</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                ${users.map(u => {
+                  const brLabel = u.role === 'owner' ? 'Dueño (Todas)' : Store.getBranch(u.branchId).shortName;
+                  return `
+                    <tr>
+                      <td><strong>${escapeHTML(u.name)}</strong></td>
+                      <td class="mono">${escapeHTML(u.username)}</td>
+                      <td><span class="badge ${u.role === 'owner' ? 'badge-primary' : 'badge-neutral'}">${escapeHTML(brLabel)}</span></td>
+                      <td>
+                        <span class="badge ${u.active ? 'badge-success' : 'badge-danger'}">
+                          ${u.active ? 'Activo' : 'Inactivo'}
+                        </span>
+                      </td>
+                      <td>
+                        <button type="button" class="btn btn-ghost btn-sm" data-edit-user="${u.id}">Editar</button>
+                      </td>
+                    </tr>
+                  `;
+                }).join('')}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    `;
+
+    document.getElementById('btnNewUser').addEventListener('click', () => this.openModalUser(null));
+    document.querySelectorAll('[data-edit-user]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const u = users.find(x => String(x.id) === btn.getAttribute('data-edit-user'));
+        if (u) this.openModalUser(u);
+      });
+    });
+  },
+
+  openModalUser(editUser) {
+    const isEdit = !!editUser;
+    const roleVal = editUser ? editUser.role : 'cashier';
+    const branchVal = editUser?.branchId || AMSTERDAM_CONFIG.branches[0]?.id || 'tucuman';
+
+    this.showModal(`
+      <div class="modal-header">
+        <h3 class="modal-title">${isEdit ? 'Editar Usuario' : 'Nuevo Usuario'}</h3>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Cerrar">${ICONS.close}</button>
+      </div>
+      <form id="formUser" autocomplete="off">
+        <div class="form-row">
+          <div class="form-group">
+            <label for="uName" class="form-label">Nombre</label>
+            <input type="text" id="uName" class="form-control" value="${escapeHTML(editUser?.name || '')}" required />
+          </div>
+          <div class="form-group">
+            <label for="uUsername" class="form-label">Usuario</label>
+            <input type="text" id="uUsername" class="form-control mono" value="${escapeHTML(editUser?.username || '')}" ${isEdit ? 'disabled' : 'required'} placeholder="ej: maria_tuc" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="uRole" class="form-label">Rol</label>
+            <select id="uRole" class="form-control">
+              <option value="cashier" ${roleVal === 'cashier' ? 'selected' : ''}>Cajero / Recepcionista</option>
+              <option value="owner" ${roleVal === 'owner' ? 'selected' : ''}>Dueño</option>
+            </select>
+          </div>
+          <div class="form-group" id="uBranchWrap" ${roleVal === 'owner' ? 'style="display:none;"' : ''}>
+            <label for="uBranch" class="form-label">Sucursal</label>
+            <select id="uBranch" class="form-control">
+              ${AMSTERDAM_CONFIG.branches.map(b => `
+                <option value="${b.id}" ${branchVal === b.id ? 'selected' : ''}>${escapeHTML(b.shortName)}</option>
+              `).join('')}
+            </select>
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label for="uPassword" class="form-label">${isEdit ? 'Nueva contraseña (opcional)' : 'Contraseña'}</label>
+            <input type="password" id="uPassword" class="form-control" ${isEdit ? '' : 'required'} minlength="4" placeholder="${isEdit ? 'Dejar vacío para no cambiar' : 'Mín. 4 caracteres'}" />
+          </div>
+          ${isEdit ? `
+            <div class="form-group">
+              <label for="uActive" class="form-label">Estado</label>
+              <select id="uActive" class="form-control">
+                <option value="1" ${editUser.active ? 'selected' : ''}>Activo</option>
+                <option value="0" ${!editUser.active ? 'selected' : ''}>Inactivo</option>
+              </select>
+            </div>
+          ` : ''}
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-close-modal>Cancelar</button>
+          <button type="submit" class="btn btn-primary">Guardar</button>
+        </div>
+      </form>
+    `);
+
+    const selRole = document.getElementById('uRole');
+    const brWrap = document.getElementById('uBranchWrap');
+    selRole.addEventListener('change', () => {
+      brWrap.style.display = selRole.value === 'owner' ? 'none' : '';
+    });
+
+    document.getElementById('formUser').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = e.target.querySelector('[type="submit"]');
+      btn.disabled = true;
+
+      const payload = {
+        name: document.getElementById('uName').value.trim(),
+        role: selRole.value,
+        branchId: selRole.value === 'owner' ? null : document.getElementById('uBranch').value,
+        password: document.getElementById('uPassword').value
+      };
+
+      try {
+        if (isEdit) {
+          payload.id = editUser.id;
+          payload.active = document.getElementById('uActive').value === '1';
+          await Store.updateUser(payload);
+          this.showToast('Usuario actualizado', 'success');
+        } else {
+          payload.username = document.getElementById('uUsername').value.trim().toLowerCase();
+          await Store.createUser(payload);
+          this.showToast('Usuario creado', 'success');
+        }
+        this.closeModal();
+        this.renderUsuariosView();
+      } catch (err) {
+        btn.disabled = false;
+        this.handleApiError(err);
+      }
     });
   },
 
