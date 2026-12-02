@@ -284,8 +284,8 @@ const App = {
         <!-- Sucursales hoy -->
         <section class="branch-grid">
           ${AMSTERDAM_CONFIG.branches.map(b => {
-            const s = Store.getRegisterSummary(b.id);
-            return `
+      const s = Store.getRegisterSummary(b.id);
+      return `
               <div class="branch-card" data-open-branch="${b.id}" role="button" tabindex="0">
                 <div class="branch-card-top">
                   <div class="branch-name">${escapeHTML(b.shortName)}</div>
@@ -306,7 +306,7 @@ const App = {
                 </div>
               </div>
             `;
-          }).join('')}
+    }).join('')}
         </section>
 
         <!-- Charts 1 -->
@@ -360,8 +360,8 @@ const App = {
             ${topProducts.length === 0 ? `<div class="empty-state">Sin ventas en este período.</div>` : `
               <div class="ranking-list">
                 ${topProducts.map((p, idx) => {
-                  const pct = Math.max(8, Math.round((p.total / maxProdTotal) * 100));
-                  return `
+      const pct = Math.max(8, Math.round((p.total / maxProdTotal) * 100));
+      return `
                     <div class="ranking-item">
                       <div class="ranking-row">
                         <div class="ranking-name">
@@ -377,7 +377,7 @@ const App = {
                       </div>
                     </div>
                   `;
-                }).join('')}
+    }).join('')}
               </div>
             `}
           </div>
@@ -392,9 +392,9 @@ const App = {
               ` : `
                 <div class="movement-list">
                   ${recentVariance.map(c => {
-                    const br = Store.getBranch(c.branchId);
-                    const isNeg = c.difference < 0;
-                    return `
+      const br = Store.getBranch(c.branchId);
+      const isNeg = c.difference < 0;
+      return `
                       <div class="movement-item" style="padding:10px 12px;">
                         <div>
                           <div class="movement-title">${escapeHTML(br ? br.shortName : c.branchId)}</div>
@@ -405,7 +405,7 @@ const App = {
                         </span>
                       </div>
                     `;
-                  }).join('')}
+    }).join('')}
                 </div>
               `}
             </div>
@@ -571,9 +571,9 @@ const App = {
           ` : `
             <div class="movement-list">
               ${filteredMovs.map(m => {
-                const pay = Store.getPayment(m.paymentMethod);
-                const isInc = m.type === 'ingreso';
-                return `
+      const pay = Store.getPayment(m.paymentMethod);
+      const isInc = m.type === 'ingreso';
+      return `
                   <div class="movement-item">
                     <div class="movement-left">
                       <div class="movement-icon ${m.type}" aria-hidden="true">
@@ -602,7 +602,7 @@ const App = {
                     </div>
                   </div>
                 `;
-              }).join('')}
+    }).join('')}
             </div>
           `}
         </section>
@@ -770,8 +770,14 @@ const App = {
             </select>
           </div>
           <div class="form-group">
-            <label for="saleDiscount" class="form-label">Descuento (%)</label>
-            <input type="number" id="saleDiscount" class="form-control mono" min="0" max="90" value="0" />
+            <label for="saleDiscount" class="form-label">Descuento</label>
+            <div class="discount-input-group">
+              <input type="number" id="saleDiscount" class="mono" min="0" max="100" value="0" />
+              <div class="discount-toggle" role="group" aria-label="Tipo de descuento">
+                <button type="button" class="active" data-disc-type="percent" aria-pressed="true">%</button>
+                <button type="button" data-disc-type="fixed" aria-pressed="false">$</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -781,7 +787,11 @@ const App = {
         </div>
 
         <div class="summary-box">
-          <div class="summary-line total" style="border-top:none;margin-top:0;padding-top:0;">
+          <div id="saleDiscountRow" class="summary-line hidden" style="color:var(--color-danger);font-size:0.82rem;">
+            <span id="saleDiscountLabel">Descuento</span>
+            <span id="saleDiscountPreview" class="mono">- $ 0</span>
+          </div>
+          <div class="summary-line total" id="saleTotalRow" style="border-top:none;margin-top:0;padding-top:0;">
             <span>Total</span>
             <span id="saleTotalPreview" class="mono" style="color:var(--color-success);font-size:1.15rem;">$ 0</span>
           </div>
@@ -802,14 +812,73 @@ const App = {
     const inpPrice = document.getElementById('salePrice');
     const selPay = document.getElementById('salePay');
     const inpDisc = document.getElementById('saleDiscount');
+    const discRow = document.getElementById('saleDiscountRow');
+    const discLabel = document.getElementById('saleDiscountLabel');
+    const discPreview = document.getElementById('saleDiscountPreview');
+    const totalRow = document.getElementById('saleTotalRow');
     const preview = document.getElementById('saleTotalPreview');
 
-    const recalc = () => {
+    let discountType = 'percent'; // 'percent' | 'fixed'
+
+    const calcSaleTotals = () => {
       const q = Math.max(1, Number(inpQty.value) || 1);
       const pr = Math.max(0, Number(inpPrice.value) || 0);
-      const d = Math.min(90, Math.max(0, Number(inpDisc.value) || 0));
-      preview.textContent = formatARS(Math.round(q * pr * (1 - d / 100)));
+      const subtotal = q * pr;
+      const rawDisc = Math.max(0, Number(inpDisc.value) || 0);
+      let discountAmount = 0;
+      let discountPct = 0;
+
+      if (discountType === 'percent') {
+        discountPct = Math.min(100, rawDisc);
+        discountAmount = Math.round(subtotal * (discountPct / 100));
+      } else {
+        discountAmount = Math.min(subtotal, Math.round(rawDisc));
+        discountPct = subtotal > 0 ? Math.round((discountAmount / subtotal) * 100) : 0;
+      }
+
+      const total = Math.max(0, subtotal - discountAmount);
+      return { q, pr, subtotal, discountAmount, discountPct, rawDisc, total };
     };
+
+    const recalc = () => {
+      const t = calcSaleTotals();
+      preview.textContent = formatARS(t.total);
+      if (t.discountAmount > 0) {
+        discRow.classList.remove('hidden');
+        discLabel.textContent = discountType === 'percent' ? `Descuento (${t.discountPct}%)` : 'Descuento fijo';
+        discPreview.textContent = `-${formatARS(t.discountAmount)}`;
+        totalRow.style.borderTop = '';
+        totalRow.style.marginTop = '';
+        totalRow.style.paddingTop = '';
+      } else {
+        discRow.classList.add('hidden');
+        totalRow.style.borderTop = 'none';
+        totalRow.style.marginTop = '0';
+        totalRow.style.paddingTop = '0';
+      }
+    };
+
+    document.querySelectorAll('[data-disc-type]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const nextType = btn.getAttribute('data-disc-type');
+        if (nextType === discountType) return;
+        discountType = nextType;
+        document.querySelectorAll('[data-disc-type]').forEach(b => {
+          const active = b.getAttribute('data-disc-type') === discountType;
+          b.classList.toggle('active', active);
+          b.setAttribute('aria-pressed', active ? 'true' : 'false');
+        });
+        if (discountType === 'percent') {
+          inpDisc.setAttribute('max', '100');
+        } else {
+          inpDisc.removeAttribute('max');
+        }
+        inpDisc.value = 0;
+        recalc();
+        inpDisc.focus();
+        inpDisc.select();
+      });
+    });
 
     const closeDropdown = () => {
       dropdown.classList.add('hidden');
@@ -839,8 +908,8 @@ const App = {
       const q = normalizeText(rawQuery);
       currentMatches = q
         ? products.filter(p =>
-            normalizeText(p.name).includes(q) || normalizeText(p.category).includes(q)
-          )
+          normalizeText(p.name).includes(q) || normalizeText(p.category).includes(q)
+        )
         : products.slice();
 
       activeIndex = currentMatches.length > 0 ? 0 : -1;
@@ -953,10 +1022,12 @@ const App = {
     });
 
     selPay.addEventListener('change', () => {
-      if (selPay.value === 'transferencia' && Number(inpDisc.value) === 0) {
-        inpDisc.value = 10;
-      } else if (selPay.value !== 'transferencia' && Number(inpDisc.value) === 10) {
-        inpDisc.value = 0;
+      if (discountType === 'percent') {
+        if (selPay.value === 'transferencia' && Number(inpDisc.value) === 0) {
+          inpDisc.value = 10;
+        } else if (selPay.value !== 'transferencia' && Number(inpDisc.value) === 10) {
+          inpDisc.value = 0;
+        }
       }
       recalc();
     });
@@ -978,12 +1049,9 @@ const App = {
       const prodObj = selectedProduct || products.find(p => normalizeText(p.name) === normalizeText(rawName)) || null;
       const prodName = prodObj ? prodObj.name : rawName;
       const category = prodObj ? prodObj.category : 'Accesorios';
-      const qty = Math.max(1, Number(inpQty.value) || 1);
-      const unitPrice = Math.max(0, Number(inpPrice.value) || 0);
-      const discountPct = Math.min(90, Math.max(0, Number(inpDisc.value) || 0));
-      const amount = Math.round(qty * unitPrice * (1 - discountPct / 100));
+      const totals = calcSaleTotals();
 
-      if (amount <= 0) {
+      if (totals.pr <= 0 || totals.total <= 0) {
         this.showToast('Ingresá un precio válido', 'error');
         inpPrice.focus();
         return;
@@ -998,17 +1066,20 @@ const App = {
         productId: prodObj ? prodObj.id : null,
         productName: prodName,
         category,
-        quantity: qty,
-        unitPrice,
-        discountPct,
-        amount,
+        quantity: totals.q,
+        unitPrice: totals.pr,
+        discountType,
+        discountValue: totals.rawDisc,
+        discountAmount: totals.discountAmount,
+        discountPct: totals.discountPct,
+        amount: totals.total,
         paymentMethod: selPay.value,
         note: document.getElementById('saleNote').value.trim(),
         user: this.user.name
       });
 
       this.closeModal();
-      this.showToast(`Venta: ${formatARS(amount)}`, 'success');
+      this.showToast(`Venta: ${formatARS(totals.total)}`, 'success');
       this.renderCajaView();
     });
   },
@@ -1245,13 +1316,13 @@ const App = {
                 </thead>
                 <tbody>
                   ${closures.map(c => {
-                    const br = Store.getBranch(c.branchId);
-                    const diffBadge = c.difference === 0
-                      ? `<span class="badge badge-success mono">$ 0</span>`
-                      : (c.difference > 0
-                        ? `<span class="badge badge-warning mono">+${formatARS(c.difference)}</span>`
-                        : `<span class="badge badge-danger mono">${formatARS(c.difference)}</span>`);
-                    return `
+      const br = Store.getBranch(c.branchId);
+      const diffBadge = c.difference === 0
+        ? `<span class="badge badge-success mono">$ 0</span>`
+        : (c.difference > 0
+          ? `<span class="badge badge-warning mono">+${formatARS(c.difference)}</span>`
+          : `<span class="badge badge-danger mono">${formatARS(c.difference)}</span>`);
+      return `
                       <tr>
                         <td class="mono" style="white-space:nowrap;">${formatDateShort(c.date)} <span style="color:var(--color-text-muted);font-size:0.75rem;">${escapeHTML(c.closedAt)}</span></td>
                         <td><strong>${escapeHTML(br ? br.shortName : c.branchId)}</strong></td>
@@ -1265,7 +1336,7 @@ const App = {
                         </td>
                       </tr>
                     `;
-                  }).join('')}
+    }).join('')}
                 </tbody>
               </table>
             </div>
@@ -1398,8 +1469,8 @@ const App = {
               </thead>
               <tbody>
                 ${filtered.map(p => {
-                  const st = soldMap[p.id] || { qty: 0, total: 0 };
-                  return `
+      const st = soldMap[p.id] || { qty: 0, total: 0 };
+      return `
                     <tr>
                       <td><strong>${escapeHTML(p.name)}</strong></td>
                       <td><span class="badge badge-neutral">${escapeHTML(p.category)}</span></td>
@@ -1411,7 +1482,7 @@ const App = {
                       ` : ''}
                     </tr>
                   `;
-                }).join('')}
+    }).join('')}
               </tbody>
             </table>
           </div>
