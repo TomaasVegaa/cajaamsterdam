@@ -16,7 +16,8 @@ const ICONS = {
   download: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`,
   refresh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`,
   copy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
-  lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`
+  lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
+  search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`
 };
 
 const App = {
@@ -710,23 +711,44 @@ const App = {
 
   openModalVenta() {
     const products = Store.state.products;
+    let selectedProduct = null;
+    let activeIndex = -1;
+    let currentMatches = [];
+
+    const normalizeText = (str) =>
+      String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase();
+
     this.showModal(`
       <div class="modal-header">
         <h3 class="modal-title">Nueva Venta</h3>
         <button type="button" class="icon-btn" data-close-modal aria-label="Cerrar">${ICONS.close}</button>
       </div>
-      <form id="formVenta">
+      <form id="formVenta" autocomplete="off">
         <div class="form-group">
-          <label for="saleProduct" class="form-label">Producto</label>
-          <select id="saleProduct" class="form-control">
-            ${products.map(p => `<option value="${p.id}" data-price="${p.price}" data-cat="${escapeHTML(p.category)}">${escapeHTML(p.name)} — ${formatARS(p.price)}</option>`).join('')}
-            <option value="__custom__">+ Carga manual...</option>
-          </select>
-        </div>
-
-        <div id="customProductWrap" class="form-group hidden">
-          <label for="saleCustomName" class="form-label">Descripción</label>
-          <input type="text" id="saleCustomName" class="form-control" placeholder="Ej: Combo promo" />
+          <label for="saleProductSearch" class="form-label">Producto</label>
+          <div class="product-combobox" id="saleProductCombobox">
+            <div class="combobox-input-wrap">
+              <span class="combobox-icon" aria-hidden="true">${ICONS.search}</span>
+              <input
+                type="text"
+                id="saleProductSearch"
+                class="form-control combobox-input"
+                placeholder="Buscar producto o escribir uno..."
+                role="combobox"
+                aria-expanded="false"
+                aria-controls="saleProductDropdown"
+                aria-autocomplete="list"
+                required
+              />
+              <button type="button" id="saleProductClear" class="combobox-clear hidden" aria-label="Limpiar búsqueda">
+                ${ICONS.close}
+              </button>
+            </div>
+            <div id="saleProductDropdown" class="combobox-dropdown hidden" role="listbox"></div>
+          </div>
         </div>
 
         <div class="form-row">
@@ -736,7 +758,7 @@ const App = {
           </div>
           <div class="form-group">
             <label for="salePrice" class="form-label">Precio ($)</label>
-            <input type="number" id="salePrice" class="form-control mono" min="1" value="${products[0] ? products[0].price : 10000}" required />
+            <input type="number" id="salePrice" class="form-control mono" min="1" placeholder="0" required />
           </div>
         </div>
 
@@ -761,7 +783,7 @@ const App = {
         <div class="summary-box">
           <div class="summary-line total" style="border-top:none;margin-top:0;padding-top:0;">
             <span>Total</span>
-            <span id="saleTotalPreview" class="mono" style="color:var(--color-success);font-size:1.15rem;">${formatARS(products[0] ? products[0].price : 0)}</span>
+            <span id="saleTotalPreview" class="mono" style="color:var(--color-success);font-size:1.15rem;">$ 0</span>
           </div>
         </div>
 
@@ -772,8 +794,10 @@ const App = {
       </form>
     `);
 
-    const selProd = document.getElementById('saleProduct');
-    const customWrap = document.getElementById('customProductWrap');
+    const combobox = document.getElementById('saleProductCombobox');
+    const searchInp = document.getElementById('saleProductSearch');
+    const clearBtn = document.getElementById('saleProductClear');
+    const dropdown = document.getElementById('saleProductDropdown');
     const inpQty = document.getElementById('saleQty');
     const inpPrice = document.getElementById('salePrice');
     const selPay = document.getElementById('salePay');
@@ -787,16 +811,145 @@ const App = {
       preview.textContent = formatARS(Math.round(q * pr * (1 - d / 100)));
     };
 
-    selProd.addEventListener('change', () => {
-      if (selProd.value === '__custom__') {
-        customWrap.classList.remove('hidden');
-        inpPrice.value = '';
-        inpPrice.focus();
-      } else {
-        customWrap.classList.add('hidden');
-        inpPrice.value = selProd.selectedOptions[0].getAttribute('data-price') || 0;
-      }
+    const closeDropdown = () => {
+      dropdown.classList.add('hidden');
+      searchInp.setAttribute('aria-expanded', 'false');
+      activeIndex = -1;
+    };
+
+    const selectProduct = (prod) => {
+      selectedProduct = prod;
+      searchInp.value = prod.name;
+      clearBtn.classList.remove('hidden');
+      inpPrice.value = prod.price;
       recalc();
+      closeDropdown();
+    };
+
+    const selectManual = (label) => {
+      selectedProduct = null;
+      searchInp.value = label;
+      clearBtn.classList.toggle('hidden', !label);
+      closeDropdown();
+      inpPrice.focus();
+    };
+
+    const renderDropdown = () => {
+      const rawQuery = searchInp.value.trim();
+      const q = normalizeText(rawQuery);
+      currentMatches = q
+        ? products.filter(p =>
+            normalizeText(p.name).includes(q) || normalizeText(p.category).includes(q)
+          )
+        : products.slice();
+
+      activeIndex = currentMatches.length > 0 ? 0 : -1;
+
+      const itemsHtml = currentMatches.map((p, idx) => `
+        <button
+          type="button"
+          class="combobox-option ${idx === activeIndex ? 'active' : ''}"
+          data-prod-id="${p.id}"
+          data-opt-idx="${idx}"
+          role="option"
+        >
+          <span class="combobox-option-main">
+            <span class="combobox-option-name">${escapeHTML(p.name)}</span>
+            <span class="combobox-option-cat">${escapeHTML(p.category)}</span>
+          </span>
+          <span class="combobox-option-price">${formatARS(p.price)}</span>
+        </button>
+      `).join('');
+
+      const exactMatch = currentMatches.some(p => normalizeText(p.name) === q);
+      const manualHtml = rawQuery && !exactMatch
+        ? `<button type="button" class="combobox-option combobox-manual" data-manual="1">+ Usar "${escapeHTML(rawQuery)}" (manual)</button>`
+        : '';
+
+      dropdown.innerHTML = itemsHtml || manualHtml
+        ? `${itemsHtml}${manualHtml}`
+        : `<div class="combobox-empty">Sin resultados</div>`;
+
+      dropdown.classList.remove('hidden');
+      searchInp.setAttribute('aria-expanded', 'true');
+
+      dropdown.querySelectorAll('[data-prod-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const prod = products.find(p => p.id === btn.getAttribute('data-prod-id'));
+          if (prod) selectProduct(prod);
+        });
+      });
+
+      const manualBtn = dropdown.querySelector('[data-manual]');
+      if (manualBtn) {
+        manualBtn.addEventListener('click', () => selectManual(rawQuery));
+      }
+    };
+
+    const updateActiveOption = () => {
+      const opts = dropdown.querySelectorAll('[data-opt-idx]');
+      opts.forEach((el, idx) => {
+        const isActive = idx === activeIndex;
+        el.classList.toggle('active', isActive);
+        if (isActive) el.scrollIntoView({ block: 'nearest' });
+      });
+    };
+
+    searchInp.addEventListener('focus', () => renderDropdown());
+
+    searchInp.addEventListener('input', () => {
+      const val = searchInp.value;
+      clearBtn.classList.toggle('hidden', !val);
+      if (selectedProduct && normalizeText(val) !== normalizeText(selectedProduct.name)) {
+        selectedProduct = null;
+      }
+      renderDropdown();
+    });
+
+    searchInp.addEventListener('keydown', (e) => {
+      const isOpen = !dropdown.classList.contains('hidden');
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        if (!isOpen) {
+          renderDropdown();
+          return;
+        }
+        if (currentMatches.length > 0) {
+          activeIndex = (activeIndex + 1) % currentMatches.length;
+          updateActiveOption();
+        }
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (isOpen && currentMatches.length > 0) {
+          activeIndex = (activeIndex - 1 + currentMatches.length) % currentMatches.length;
+          updateActiveOption();
+        }
+      } else if (e.key === 'Enter' && isOpen) {
+        e.preventDefault();
+        if (activeIndex >= 0 && currentMatches[activeIndex]) {
+          selectProduct(currentMatches[activeIndex]);
+        } else if (searchInp.value.trim()) {
+          selectManual(searchInp.value.trim());
+        }
+      } else if (e.key === 'Escape' && isOpen) {
+        e.preventDefault();
+        e.stopPropagation();
+        closeDropdown();
+      }
+    });
+
+    clearBtn.addEventListener('click', () => {
+      selectedProduct = null;
+      searchInp.value = '';
+      inpPrice.value = '';
+      clearBtn.classList.add('hidden');
+      recalc();
+      searchInp.focus();
+      renderDropdown();
+    });
+
+    document.getElementById('modalBackdrop').addEventListener('click', (e) => {
+      if (!combobox.contains(e.target)) closeDropdown();
     });
 
     selPay.addEventListener('change', () => {
@@ -810,21 +963,29 @@ const App = {
 
     [inpQty, inpPrice, inpDisc].forEach(el => el.addEventListener('input', recalc));
 
+    // Focus search box immediately for fast entry
+    searchInp.focus();
+
     document.getElementById('formVenta').addEventListener('submit', (e) => {
       e.preventDefault();
-      const isCustom = selProd.value === '__custom__';
-      const prodObj = isCustom ? null : Store.state.products.find(p => p.id === selProd.value);
-      const prodName = isCustom
-        ? (document.getElementById('saleCustomName').value.trim() || 'Venta manual')
-        : prodObj.name;
-      const category = isCustom ? 'Accesorios' : prodObj.category;
+      const rawName = searchInp.value.trim();
+      if (!rawName) {
+        this.showToast('Ingresá o elegí un producto', 'error');
+        searchInp.focus();
+        return;
+      }
+
+      const prodObj = selectedProduct || products.find(p => normalizeText(p.name) === normalizeText(rawName)) || null;
+      const prodName = prodObj ? prodObj.name : rawName;
+      const category = prodObj ? prodObj.category : 'Accesorios';
       const qty = Math.max(1, Number(inpQty.value) || 1);
       const unitPrice = Math.max(0, Number(inpPrice.value) || 0);
       const discountPct = Math.min(90, Math.max(0, Number(inpDisc.value) || 0));
       const amount = Math.round(qty * unitPrice * (1 - discountPct / 100));
 
       if (amount <= 0) {
-        this.showToast('Monto inválido', 'error');
+        this.showToast('Ingresá un precio válido', 'error');
+        inpPrice.focus();
         return;
       }
 
