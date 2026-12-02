@@ -81,6 +81,21 @@ const App = {
       }
     });
 
+    document.querySelectorAll('[data-quick-login]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const uname = btn.getAttribute('data-quick-login');
+        const errEl = document.getElementById('loginError');
+        errEl.classList.add('hidden');
+        try {
+          const user = await Store.login(uname, '1234');
+          await this.enterApp(user);
+        } catch (err) {
+          errEl.textContent = err.message || 'No se pudo ingresar con acceso rápido (cambiaste la contraseña).';
+          errEl.classList.remove('hidden');
+        }
+      });
+    });
+
     document.getElementById('btnLogoutDesktop').addEventListener('click', () => this.logout());
     document.getElementById('btnLogoutMobile').addEventListener('click', () => this.logout());
     document.getElementById('btnSyncMobile').addEventListener('click', () => this.syncNow(true));
@@ -134,7 +149,8 @@ const App = {
 
   startAutoSync() {
     this.stopAutoSync();
-    // Sincronización automática cada 15 segundos entre PC y celular
+    if (Store.mode !== 'api') return;
+    // Sincronización automática cada 15 segundos entre PC y celular (modo PHP+MySQL)
     this._syncTimer = setInterval(() => {
       if (document.hidden) return;
       if (document.getElementById('modalRoot').innerHTML !== '') return;
