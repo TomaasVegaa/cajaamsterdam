@@ -1308,7 +1308,6 @@ const App = {
                     <th>Sucursal</th>
                     <th>Cajero</th>
                     <th>Ventas</th>
-                    <th>Esperado</th>
                     <th>Contado</th>
                     <th>Diferencia</th>
                     <th></th>
@@ -1328,7 +1327,6 @@ const App = {
                         <td><strong>${escapeHTML(br ? br.shortName : c.branchId)}</strong></td>
                         <td>${escapeHTML(c.user)}</td>
                         <td class="mono" style="font-weight:600;">${formatARS(c.totalSales)}</td>
-                        <td class="mono">${formatARS(c.expectedCash)}</td>
                         <td class="mono">${formatARS(c.countedCash)}</td>
                         <td>${diffBadge}</td>
                         <td>
