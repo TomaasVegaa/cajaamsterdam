@@ -7,6 +7,7 @@ const ICONS = {
   caja: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/><line x1="6" y1="15" x2="10" y2="15"/></svg>`,
   arqueos: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>`,
   catalogo: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/></svg>`,
+  planilla: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/><line x1="15" y1="9" x2="15" y2="21"/></svg>`,
   users: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>`,
   plus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
   minus: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>`,
@@ -18,7 +19,8 @@ const ICONS = {
   refresh: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>`,
   copy: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`,
   lock: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`,
-  search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`
+  search: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>`,
+  sheet: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>`
 };
 
 const App = {
@@ -29,6 +31,9 @@ const App = {
   cajaBranch: 'tucuman',
   cajaTypeFilter: 'all',
   cajaSearch: '',
+  planillaMonth: '', // 'YYYY-MM'
+  planillaBranch: 'tucuman',
+  planillaShowEmpty: true,
   arqueosBranch: 'all',
   catalogCategory: 'all',
   catalogSearch: '',
@@ -99,6 +104,13 @@ const App = {
     document.getElementById('btnLogoutDesktop').addEventListener('click', () => this.logout());
     document.getElementById('btnLogoutMobile').addEventListener('click', () => this.logout());
     document.getElementById('btnSyncMobile').addEventListener('click', () => this.syncNow(true));
+    document.getElementById('btnUsersMobile').addEventListener('click', () => {
+      if (this.user && this.user.role === 'owner') {
+        this.currentView = 'usuarios';
+        this.renderNav();
+        this.renderView();
+      }
+    });
   },
 
   showLogin() {
@@ -120,14 +132,22 @@ const App = {
     document.getElementById('sidebarUserRole').textContent = roleText;
     document.getElementById('mobileUserSubtitle').textContent = `${user.name} · ${roleText}`;
 
+    const todayStr = Store.getTodayStr();
+    this.planillaMonth = todayStr.slice(0, 7);
+
+    const btnUsersMobile = document.getElementById('btnUsersMobile');
+    if (btnUsersMobile) btnUsersMobile.classList.toggle('hidden', user.role !== 'owner');
+
     if (user.role === 'owner') {
       this.currentView = 'dashboard';
       this.dashBranch = 'all';
       this.cajaBranch = AMSTERDAM_CONFIG.branches[0]?.id || 'tucuman';
+      this.planillaBranch = AMSTERDAM_CONFIG.branches[0]?.id || 'tucuman';
       this.arqueosBranch = 'all';
     } else {
       this.currentView = 'caja';
       this.cajaBranch = user.branchId;
+      this.planillaBranch = user.branchId;
       this.arqueosBranch = user.branchId;
     }
 
@@ -198,17 +218,19 @@ const App = {
   getNavItems() {
     if (this.user.role === 'owner') {
       return [
-        { id: 'dashboard', label: 'Resumen', icon: ICONS.dashboard },
-        { id: 'caja', label: 'Caja', icon: ICONS.caja },
-        { id: 'arqueos', label: 'Arqueos', icon: ICONS.arqueos },
-        { id: 'catalogo', label: 'Catálogo', icon: ICONS.catalogo },
-        { id: 'usuarios', label: 'Usuarios', icon: ICONS.users }
+        { id: 'dashboard', label: 'Resumen', icon: ICONS.dashboard, mobile: true },
+        { id: 'caja', label: 'Caja', icon: ICONS.caja, mobile: true },
+        { id: 'planilla', label: 'Planilla', icon: ICONS.sheet, mobile: true },
+        { id: 'arqueos', label: 'Arqueos', icon: ICONS.arqueos, mobile: true },
+        { id: 'catalogo', label: 'Catálogo', icon: ICONS.catalogo, mobile: true },
+        { id: 'usuarios', label: 'Usuarios', icon: ICONS.users, mobile: false }
       ];
     }
     return [
-      { id: 'caja', label: 'Caja', icon: ICONS.caja },
-      { id: 'arqueos', label: 'Arqueos', icon: ICONS.arqueos },
-      { id: 'catalogo', label: 'Catálogo', icon: ICONS.catalogo }
+      { id: 'caja', label: 'Caja', icon: ICONS.caja, mobile: true },
+      { id: 'planilla', label: 'Planilla', icon: ICONS.sheet, mobile: true },
+      { id: 'arqueos', label: 'Arqueos', icon: ICONS.arqueos, mobile: true },
+      { id: 'catalogo', label: 'Catálogo', icon: ICONS.catalogo, mobile: true }
     ];
   },
 
@@ -224,7 +246,7 @@ const App = {
       </button>
     `).join('');
 
-    bottomNav.innerHTML = items.map(item => `
+    bottomNav.innerHTML = items.filter(i => i.mobile).map(item => `
       <button type="button" class="bottom-nav-item ${this.currentView === item.id ? 'active' : ''}" data-nav="${item.id}">
         ${item.icon}
         <span>${item.label}</span>
@@ -247,6 +269,8 @@ const App = {
       this.renderDashboardView();
     } else if (this.currentView === 'caja') {
       this.renderCajaView();
+    } else if (this.currentView === 'planilla') {
+      this.renderPlanillaView();
     } else if (this.currentView === 'arqueos') {
       this.renderArqueosView();
     } else if (this.currentView === 'catalogo') {
@@ -649,6 +673,7 @@ const App = {
                         <div class="movement-meta">
                           <span>${escapeHTML(m.time)}</span>
                           <span class="badge badge-neutral" style="padding:1px 7px;font-size:0.7rem;">${escapeHTML(pay.label)}</span>
+                          ${m.shippingAmount > 0 ? `<span class="badge badge-primary" style="padding:1px 7px;font-size:0.7rem;">Envío ${formatARS(m.shippingAmount)}</span>` : ''}
                           ${m.note ? `<span>${escapeHTML(m.note)}</span>` : ''}
                         </div>
                       </div>
@@ -855,6 +880,11 @@ const App = {
           </div>
         </div>
 
+        <div id="saleShippingWrap" class="form-group hidden">
+          <label for="saleShipping" id="saleShippingLabel" class="form-label">Envío ($)</label>
+          <input type="number" id="saleShipping" class="form-control mono" min="0" value="0" placeholder="0" />
+        </div>
+
         <div class="form-group">
           <label for="saleNote" class="form-label">Nota (opcional)</label>
           <input type="text" id="saleNote" class="form-control" placeholder="Cuotas, envío..." />
@@ -864,6 +894,10 @@ const App = {
           <div id="saleDiscountRow" class="summary-line hidden" style="color:var(--color-danger);font-size:0.82rem;">
             <span id="saleDiscountLabel">Descuento</span>
             <span id="saleDiscountPreview" class="mono">- $ 0</span>
+          </div>
+          <div id="saleShippingRow" class="summary-line hidden" style="color:var(--color-text-secondary);font-size:0.82rem;">
+            <span>Envío</span>
+            <span id="saleShippingPreview" class="mono">+ $ 0</span>
           </div>
           <div class="summary-line total" id="saleTotalRow" style="border-top:none;margin-top:0;padding-top:0;">
             <span>Total</span>
@@ -886,6 +920,11 @@ const App = {
     const inpPrice = document.getElementById('salePrice');
     const selPay = document.getElementById('salePay');
     const inpDisc = document.getElementById('saleDiscount');
+    const shipWrap = document.getElementById('saleShippingWrap');
+    const shipLabel = document.getElementById('saleShippingLabel');
+    const inpShip = document.getElementById('saleShipping');
+    const shipRow = document.getElementById('saleShippingRow');
+    const shipPreview = document.getElementById('saleShippingPreview');
     const discRow = document.getElementById('saleDiscountRow');
     const discLabel = document.getElementById('saleDiscountLabel');
     const discPreview = document.getElementById('saleDiscountPreview');
@@ -893,6 +932,17 @@ const App = {
     const preview = document.getElementById('saleTotalPreview');
 
     let discountType = 'percent';
+
+    const updateShippingVisibility = () => {
+      const pm = Store.getPayment(selPay.value);
+      if (pm && pm.hasShipping) {
+        shipWrap.classList.remove('hidden');
+        shipLabel.textContent = `Envío ${pm.shortLabel || pm.label} ($) — opcional`;
+      } else {
+        shipWrap.classList.add('hidden');
+        inpShip.value = 0;
+      }
+    };
 
     const calcSaleTotals = () => {
       const q = Math.max(1, Number(inpQty.value) || 1);
@@ -911,21 +961,37 @@ const App = {
       }
 
       const total = Math.max(0, subtotal - discountAmount);
-      return { q, pr, subtotal, discountAmount, discountPct, rawDisc, total };
+      const pm = Store.getPayment(selPay.value);
+      const shippingAmount = (pm && pm.hasShipping) ? Math.max(0, Math.round(Number(inpShip.value) || 0)) : 0;
+      const grandTotal = total + shippingAmount;
+      return { q, pr, subtotal, discountAmount, discountPct, rawDisc, total, shippingAmount, grandTotal };
     };
 
     const recalc = () => {
       const t = calcSaleTotals();
-      preview.textContent = formatARS(t.total);
+      preview.textContent = formatARS(t.grandTotal);
+      const hasExtra = t.discountAmount > 0 || t.shippingAmount > 0;
+
       if (t.discountAmount > 0) {
         discRow.classList.remove('hidden');
         discLabel.textContent = discountType === 'percent' ? `Descuento (${t.discountPct}%)` : 'Descuento fijo';
         discPreview.textContent = `-${formatARS(t.discountAmount)}`;
+      } else {
+        discRow.classList.add('hidden');
+      }
+
+      if (t.shippingAmount > 0) {
+        shipRow.classList.remove('hidden');
+        shipPreview.textContent = `+${formatARS(t.shippingAmount)}`;
+      } else {
+        shipRow.classList.add('hidden');
+      }
+
+      if (hasExtra) {
         totalRow.style.borderTop = '';
         totalRow.style.marginTop = '';
         totalRow.style.paddingTop = '';
       } else {
-        discRow.classList.add('hidden');
         totalRow.style.borderTop = 'none';
         totalRow.style.marginTop = '0';
         totalRow.style.paddingTop = '0';
@@ -1093,6 +1159,7 @@ const App = {
     });
 
     selPay.addEventListener('change', () => {
+      updateShippingVisibility();
       if (discountType === 'percent') {
         if (selPay.value === 'transferencia' && Number(inpDisc.value) === 0) {
           inpDisc.value = 10;
@@ -1103,7 +1170,8 @@ const App = {
       recalc();
     });
 
-    [inpQty, inpPrice, inpDisc].forEach(el => el.addEventListener('input', recalc));
+    updateShippingVisibility();
+    [inpQty, inpPrice, inpDisc, inpShip].forEach(el => el.addEventListener('input', recalc));
     searchInp.focus();
 
     document.getElementById('formVenta').addEventListener('submit', async (e) => {
@@ -1143,12 +1211,13 @@ const App = {
           discountAmount: totals.discountAmount,
           discountPct: totals.discountPct,
           amount: totals.total,
+          shippingAmount: totals.shippingAmount,
           paymentMethod: selPay.value,
           note: document.getElementById('saleNote').value.trim()
         });
 
         this.closeModal();
-        this.showToast(`Venta: ${formatARS(totals.total)}`, 'success');
+        this.showToast(`Venta: ${formatARS(totals.grandTotal)}`, 'success');
         this.renderCajaView();
       } catch (err) {
         btn.disabled = false;
@@ -1355,6 +1424,302 @@ const App = {
         this.handleApiError(err);
       }
     });
+  },
+
+  /* ========================================================================
+     VISTA 2B: PLANILLA MENSUAL (RÉPLICA AUTOMÁTICA DE EXCEL)
+     ======================================================================== */
+  renderPlanillaView() {
+    const todayStr = Store.getTodayStr();
+    if (!this.planillaMonth) this.planillaMonth = todayStr.slice(0, 7);
+
+    const [yearNum, monthNum] = this.planillaMonth.split('-').map(Number);
+    const monthNames = [
+      'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
+      'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'
+    ];
+    const dayNames = ['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'];
+    const monthLabel = `${monthNames[monthNum - 1]} ${yearNum}`;
+    const daysInMonth = new Date(yearNum, monthNum, 0).getDate();
+
+    const activeBranch = this.user.role === 'owner' ? this.planillaBranch : this.user.branchId;
+    const branchMovs = Store.state.movements.filter(m =>
+      m.type === 'ingreso' &&
+      m.date && m.date.startsWith(this.planillaMonth) &&
+      (activeBranch === 'all' || m.branchId === activeBranch)
+    );
+
+    const cols = [
+      { key: 'credito', label: 'TARJ.CRED.', isShip: false },
+      { key: 'debito', label: 'DEBITO', isShip: false },
+      { key: 'gocuotas', label: 'GO CUOTAS', isShip: false },
+      { key: 'envio_tran', label: 'ENVIO TRAN', isShip: true },
+      { key: 'transferencia', label: 'TRANSFEREN', isShip: false },
+      { key: 'efectivo', label: 'EFECTIVO', isShip: false },
+      { key: 'modo', label: 'MODO', isShip: false },
+      { key: 'pagina', label: 'PAGINA', isShip: false },
+      { key: 'envio_pag', label: 'PAG ENVIOS', isShip: true },
+      { key: 'mercadopago', label: 'M.PAGO', isShip: false },
+      { key: 'envio_mp', label: 'MP ENVIOS', isShip: true }
+    ];
+
+    const byDate = {};
+    branchMovs.forEach(m => {
+      if (!byDate[m.date]) byDate[m.date] = [];
+      byDate[m.date].push(m);
+    });
+
+    const totals = {};
+    cols.forEach(c => { totals[c.key] = 0; });
+    totals.rowTotal = 0;
+    let totalSalesOnly = 0;
+    let totalShipOnly = 0;
+    let activeDaysCount = 0;
+
+    const rows = [];
+    for (let day = 1; day <= daysInMonth; day++) {
+      const dateStr = `${yearNum}-${String(monthNum).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const dObj = new Date(yearNum, monthNum - 1, day);
+      const dow = dObj.getDay();
+      const dayMovs = byDate[dateStr] || [];
+
+      // Igual que en el Excel real: saltear domingos sin movimientos
+      if (dow === 0 && dayMovs.length === 0) continue;
+      if (!this.planillaShowEmpty && dayMovs.length === 0) continue;
+
+      const vals = {};
+      cols.forEach(c => { vals[c.key] = 0; });
+
+      dayMovs.forEach(m => {
+        const amt = Number(m.amount) || 0;
+        const ship = Number(m.shippingAmount) || 0;
+        const pm = m.paymentMethod;
+
+        if (vals[pm] !== undefined) {
+          vals[pm] += amt;
+        }
+        if (ship > 0) {
+          if (pm === 'transferencia') vals.envio_tran += ship;
+          else if (pm === 'pagina') vals.envio_pag += ship;
+          else if (pm === 'mercadopago') vals.envio_mp += ship;
+        }
+      });
+
+      const rowTotal = cols.reduce((acc, c) => acc + vals[c.key], 0);
+      if (dayMovs.length > 0) activeDaysCount += 1;
+
+      cols.forEach(c => {
+        totals[c.key] += vals[c.key];
+        if (c.isShip) totalShipOnly += vals[c.key];
+        else totalSalesOnly += vals[c.key];
+      });
+      totals.rowTotal += rowTotal;
+
+      rows.push({
+        dateStr,
+        dayName: dayNames[dow],
+        dayNum: day,
+        vals,
+        rowTotal,
+        movs: dayMovs,
+        isToday: dateStr === todayStr
+      });
+    }
+
+    const fmtCell = (n) => (n > 0 ? Math.round(n).toLocaleString('es-AR') : '—');
+    const branchLabel = activeBranch === 'all' ? 'Todas las sedes' : Store.getBranch(activeBranch).shortName;
+
+    const main = document.getElementById('mainContent');
+    main.innerHTML = `
+      <div class="page-container">
+        <div class="page-header">
+          <h1 class="page-title">Planilla · ${escapeHTML(branchLabel)}</h1>
+          <div class="filter-bar">
+            <div class="planilla-month-nav">
+              <button type="button" id="btnPrevMonth" class="icon-btn" aria-label="Mes anterior">‹</button>
+              <span class="planilla-month-label">${escapeHTML(monthLabel)}</span>
+              <button type="button" id="btnNextMonth" class="icon-btn" aria-label="Mes siguiente">›</button>
+            </div>
+
+            <div class="segmented" role="group" aria-label="Días">
+              <button type="button" class="${this.planillaShowEmpty ? 'active' : ''}" data-pshow="all">Mes</button>
+              <button type="button" class="${!this.planillaShowEmpty ? 'active' : ''}" data-pshow="active">Con ventas</button>
+            </div>
+
+            <button type="button" id="btnExportPlanilla" class="btn btn-secondary btn-sm">
+              ${ICONS.download} Excel
+            </button>
+          </div>
+        </div>
+
+        ${this.user.role === 'owner' ? `
+          <div class="planilla-tabs" role="tablist" aria-label="Sucursales">
+            ${AMSTERDAM_CONFIG.branches.map(b => `
+              <button type="button" class="planilla-tab ${activeBranch === b.id ? 'active' : ''}" data-pbranch="${b.id}">
+                ${escapeHTML(b.shortName)}
+              </button>
+            `).join('')}
+            <button type="button" class="planilla-tab ${activeBranch === 'all' ? 'active' : ''}" data-pbranch="all">
+              Todas
+            </button>
+          </div>
+        ` : ''}
+
+        <section class="kpi-grid">
+          <div class="kpi-card highlight">
+            <div class="kpi-label">Total del mes</div>
+            <div class="kpi-value">${formatARS(totals.rowTotal)}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Ventas</div>
+            <div class="kpi-value" style="color:var(--color-success);">${formatARS(totalSalesOnly)}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Envíos cobrados</div>
+            <div class="kpi-value" style="color:var(--color-info);">${formatARS(totalShipOnly)}</div>
+          </div>
+          <div class="kpi-card">
+            <div class="kpi-label">Días con ventas</div>
+            <div class="kpi-value">${activeDaysCount}</div>
+          </div>
+        </section>
+
+        <section class="card" style="padding:0;overflow:hidden;">
+          <div class="planilla-wrap">
+            <table class="planilla-table">
+              <thead>
+                <tr>
+                  <th class="col-day">DIA</th>
+                  <th class="col-num">N°</th>
+                  ${cols.map(c => `<th>${c.label}</th>`).join('')}
+                  <th class="col-total">TOTAL</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${rows.length === 0 ? `
+                  <tr><td colspan="${cols.length + 3}" style="text-align:center;padding:28px;font-family:var(--font-sans);color:var(--color-text-muted);">Sin ventas registradas en ${escapeHTML(monthLabel)}.</td></tr>
+                ` : rows.map(r => `
+                  <tr class="${r.isToday ? 'is-today' : ''} ${r.movs.length > 0 ? 'has-sales' : ''}" ${r.movs.length > 0 ? `data-pday="${r.dateStr}" title="Ver ventas del ${r.dayName} ${r.dayNum}"` : ''}>
+                    <td class="col-day">${r.dayName}</td>
+                    <td class="col-num">${r.dayNum}</td>
+                    ${cols.map(c => {
+                      const v = r.vals[c.key];
+                      const cls = [c.isShip ? 'col-ship' : '', v === 0 ? 'cell-empty' : ''].filter(Boolean).join(' ');
+                      return `<td class="${cls}">${fmtCell(v)}</td>`;
+                    }).join('')}
+                    <td class="col-total ${r.rowTotal === 0 ? 'cell-empty' : ''}">${fmtCell(r.rowTotal)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+              <tfoot>
+                <tr>
+                  <td class="col-day">TOTAL</td>
+                  <td class="col-num">${activeDaysCount}d</td>
+                  ${cols.map(c => `<td>${fmtCell(totals[c.key])}</td>`).join('')}
+                  <td class="col-total">${formatARS(totals.rowTotal)}</td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </section>
+      </div>
+    `;
+
+    const shiftMonth = (delta) => {
+      const d = new Date(yearNum, monthNum - 1 + delta, 1);
+      this.planillaMonth = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      this.renderPlanillaView();
+    };
+
+    document.getElementById('btnPrevMonth').addEventListener('click', () => shiftMonth(-1));
+    document.getElementById('btnNextMonth').addEventListener('click', () => shiftMonth(1));
+
+    document.querySelectorAll('[data-pshow]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.planillaShowEmpty = btn.getAttribute('data-pshow') === 'all';
+        this.renderPlanillaView();
+      });
+    });
+
+    document.querySelectorAll('[data-pbranch]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.planillaBranch = btn.getAttribute('data-pbranch');
+        this.renderPlanillaView();
+      });
+    });
+
+    document.querySelectorAll('[data-pday]').forEach(tr => {
+      tr.addEventListener('click', () => {
+        const dStr = tr.getAttribute('data-pday');
+        const row = rows.find(x => x.dateStr === dStr);
+        if (row) this.openModalPlanillaDay(row);
+      });
+    });
+
+    document.getElementById('btnExportPlanilla').addEventListener('click', () => {
+      this.exportPlanillaCSV(rows, cols, totals, monthLabel, branchLabel);
+    });
+  },
+
+  openModalPlanillaDay(row) {
+    this.showModal(`
+      <div class="modal-header">
+        <h3 class="modal-title">${escapeHTML(row.dayName)} ${row.dayNum} · ${formatARS(row.rowTotal)}</h3>
+        <button type="button" class="icon-btn" data-close-modal aria-label="Cerrar">${ICONS.close}</button>
+      </div>
+      <div class="movement-list" style="max-height:55vh;overflow-y:auto;">
+        ${row.movs.map(m => {
+          const pay = Store.getPayment(m.paymentMethod);
+          return `
+            <div class="movement-item" style="padding:9px 11px;">
+              <div class="movement-info">
+                <div class="movement-title">
+                  ${m.quantity > 1 ? `${m.quantity}× ` : ''}${escapeHTML(m.productName)}
+                </div>
+                <div class="movement-meta">
+                  <span>${escapeHTML(m.time)}</span>
+                  <span class="badge badge-neutral" style="padding:1px 7px;font-size:0.7rem;">${escapeHTML(pay.label)}</span>
+                  ${m.shippingAmount > 0 ? `<span class="badge badge-primary" style="padding:1px 7px;font-size:0.7rem;">Envío ${formatARS(m.shippingAmount)}</span>` : ''}
+                  <span>${escapeHTML(m.user)}</span>
+                </div>
+              </div>
+              <div class="movement-amount ingreso">
+                ${formatARS((Number(m.amount) || 0) + (Number(m.shippingAmount) || 0))}
+              </div>
+            </div>
+          `;
+        }).join('')}
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal>Cerrar</button>
+      </div>
+    `);
+  },
+
+  exportPlanillaCSV(rows, cols, totals, monthLabel, branchLabel) {
+    const sep = ';';
+    const header = ['DIA', 'N°', ...cols.map(c => c.label), 'TOTAL'];
+    const lines = [
+      [`PLANILLA ${monthLabel.toUpperCase()} - ${branchLabel.toUpperCase()}`].join(sep),
+      header.join(sep),
+      ...rows.map(r => [
+        r.dayName,
+        r.dayNum,
+        ...cols.map(c => r.vals[c.key] || ''),
+        r.rowTotal || ''
+      ].join(sep)),
+      ['TOTAL MES', '', ...cols.map(c => totals[c.key] || 0), totals.rowTotal || 0].join(sep)
+    ];
+
+    const csv = '\uFEFF' + lines.join('\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `planilla_${this.planillaMonth}_${branchLabel.toLowerCase().replace(/\s+/g, '_')}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    this.showToast('Planilla Excel descargada', 'success');
   },
 
   /* ========================================================================

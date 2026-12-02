@@ -35,11 +35,14 @@ const AMSTERDAM_CONFIG = {
   ],
 
   paymentMethods: [
-    { id: 'efectivo', label: 'Efectivo', isCash: true, color: '#047857' },
-    { id: 'transferencia', label: 'Transferencia', isCash: false, color: '#1D4ED8' },
-    { id: 'debito', label: 'Débito', isCash: false, color: '#7C3AED' },
-    { id: 'credito', label: 'Crédito (Cuotas)', isCash: false, color: '#9F1239' },
-    { id: 'mercadopago', label: 'Mercado Pago / QR', isCash: false, color: '#0284C7' }
+    { id: 'efectivo', label: 'Efectivo', shortLabel: 'Efectivo', isCash: true, hasShipping: false, color: '#047857' },
+    { id: 'credito', label: 'Tarj. Crédito', shortLabel: 'Tarj. Créd.', isCash: false, hasShipping: false, color: '#9F1239' },
+    { id: 'debito', label: 'Débito', shortLabel: 'Débito', isCash: false, hasShipping: false, color: '#7C3AED' },
+    { id: 'gocuotas', label: 'Go Cuotas', shortLabel: 'Go Cuotas', isCash: false, hasShipping: false, color: '#EC4899' },
+    { id: 'transferencia', label: 'Transferencia', shortLabel: 'Transf.', isCash: false, hasShipping: true, color: '#1D4ED8' },
+    { id: 'modo', label: 'MODO', shortLabel: 'MODO', isCash: false, hasShipping: false, color: '#10B981' },
+    { id: 'pagina', label: 'Página (Web)', shortLabel: 'Página', isCash: false, hasShipping: true, color: '#D97706' },
+    { id: 'mercadopago', label: 'Mercado Pago', shortLabel: 'M. Pago', isCash: false, hasShipping: true, color: '#0284C7' }
   ],
 
   expenseCategories: [
@@ -96,6 +99,8 @@ const AMSTERDAM_CONFIG = {
 
 /**
  * Datos demo usados únicamente cuando el sitio corre sin PHP (ej. Vercel).
+ * Genera 14 días de ventas realistas con todos los medios de pago y envíos
+ * para que la Planilla Mensual y el Resumen luzcan completos de inmediato.
  */
 function buildLocalDemoSeed() {
   const today = new Date();
@@ -103,7 +108,7 @@ function buildLocalDemoSeed() {
   const daysAgo = (n) => {
     const d = new Date(today);
     d.setDate(d.getDate() - n);
-    return fmtDate(d);
+    return { str: fmtDate(d), dow: d.getDay() };
   };
 
   const products = AMSTERDAM_CONFIG.defaultProducts.map(p => ({ ...p }));
@@ -116,8 +121,9 @@ function buildLocalDemoSeed() {
 
   const cashierByBranch = { tucuman: 'Camila', yerba_buena: 'Lucas', santiago: 'Sofía', online: 'Valentina' };
   const popularIds = [2, 6, 8, 1, 7, 11, 15, 3, 9, 19, 4, 12, 16, 17, 21];
-  const payPoolLocal = ['efectivo', 'efectivo', 'transferencia', 'debito', 'credito', 'mercadopago'];
-  const payPoolOnline = ['transferencia', 'credito', 'credito', 'mercadopago', 'debito'];
+  const payPoolLocal = ['efectivo', 'efectivo', 'credito', 'debito', 'gocuotas', 'transferencia', 'modo', 'pagina', 'pagina', 'mercadopago', 'mercadopago'];
+  const payPoolOnline = ['pagina', 'pagina', 'transferencia', 'mercadopago', 'credito', 'gocuotas'];
+  const shippingOptions = [3000, 4500, 5500, 6000, 9000];
 
   const movements = [];
   const closures = [];
@@ -125,23 +131,36 @@ function buildLocalDemoSeed() {
   let movCounter = 1;
   let closureCounter = 1;
 
-  for (let dOffset = 6; dOffset >= 1; dOffset--) {
-    const dateStr = daysAgo(dOffset);
+  for (let dOffset = 14; dOffset >= 1; dOffset--) {
+    const dayObj = daysAgo(dOffset);
+    // Saltear domingos como en la planilla real
+    if (dayObj.dow === 0) continue;
+    const dateStr = dayObj.str;
+
     AMSTERDAM_CONFIG.branches.forEach((branch) => {
       const openingCash = branch.id === 'online' ? 0 : (branch.id === 'tucuman' ? 35000 : 25000);
-      const salesCount = branch.id === 'tucuman' ? 5 + Math.floor(rand() * 4)
+      const salesCount = branch.id === 'tucuman' ? 6 + Math.floor(rand() * 5)
         : branch.id === 'online' ? 4 + Math.floor(rand() * 4)
-          : 3 + Math.floor(rand() * 3);
+          : 4 + Math.floor(rand() * 3);
 
       let cashIn = 0, cashOut = 0, totalSales = 0, totalExpenses = 0;
-      const byPayment = { efectivo: 0, transferencia: 0, debito: 0, credito: 0, mercadopago: 0 };
+      const byPayment = {
+        efectivo: 0, credito: 0, debito: 0, gocuotas: 0,
+        transferencia: 0, modo: 0, pagina: 0, mercadopago: 0
+      };
 
       for (let i = 0; i < salesCount; i++) {
         const prod = prodById(pick(popularIds));
-        const qty = rand() > 0.8 ? 2 : 1;
+        const qty = rand() > 0.78 ? 2 : 1;
         const pay = branch.id === 'online' ? pick(payPoolOnline) : pick(payPoolLocal);
         const discountPct = pay === 'transferencia' ? 10 : 0;
         const amount = Math.round(prod.price * qty * (1 - discountPct / 100));
+
+        let shippingAmount = 0;
+        if (pay === 'pagina' && rand() > 0.35) shippingAmount = pick([4500, 5500, 9000]);
+        else if (pay === 'mercadopago' && rand() > 0.55) shippingAmount = pick([3000, 5000, 6000, 9000]);
+        else if (pay === 'transferencia' && rand() > 0.7) shippingAmount = pick(shippingOptions);
+
         const hour = 10 + Math.floor((i / salesCount) * 10);
         const min = String(Math.floor(rand() * 59)).padStart(2, '0');
 
@@ -161,6 +180,7 @@ function buildLocalDemoSeed() {
           discountAmount: prod.price * qty - amount,
           discountPct,
           amount,
+          shippingAmount,
           paymentMethod: pay,
           note: discountPct ? '10% OFF Transferencia' : '',
           user: cashierByBranch[branch.id]
@@ -171,7 +191,7 @@ function buildLocalDemoSeed() {
         if (pay === 'efectivo') cashIn += amount;
       }
 
-      if (rand() > 0.3) {
+      if (rand() > 0.35) {
         const expCat = branch.id === 'online' ? 'Embalaje discreto / Bolsas' : pick(AMSTERDAM_CONFIG.expenseCategories.slice(0, 4));
         const expAmount = 4500 + Math.floor(rand() * 14) * 1000;
         const expPay = branch.id === 'online' ? 'transferencia' : (rand() > 0.35 ? 'efectivo' : 'transferencia');
@@ -191,6 +211,7 @@ function buildLocalDemoSeed() {
           discountAmount: 0,
           discountPct: 0,
           amount: expAmount,
+          shippingAmount: 0,
           paymentMethod: expPay,
           note: 'Gasto operativo',
           user: cashierByBranch[branch.id]
@@ -225,15 +246,18 @@ function buildLocalDemoSeed() {
     });
   }
 
-  const todayStr = daysAgo(0);
+  const todayStr = daysAgo(0).str;
   const todaySeed = {
     tucuman: {
       openingCash: 40000, openedAt: '09:30',
       sales: [
         { pid: 2, qty: 1, pay: 'credito', time: '10:15', note: '3 cuotas' },
+        { pid: 4, qty: 1, pay: 'gocuotas', time: '10:45', note: 'Go Cuotas' },
         { pid: 6, qty: 2, pay: 'efectivo', time: '11:05', note: '' },
-        { pid: 7, qty: 1, pay: 'transferencia', time: '12:40', disc: 10, note: '10% OFF' },
-        { pid: 15, qty: 1, pay: 'efectivo', time: '16:20', note: '' }
+        { pid: 7, qty: 1, pay: 'transferencia', time: '12:40', disc: 10, ship: 4500, note: '10% OFF' },
+        { pid: 11, qty: 1, pay: 'pagina', time: '14:15', ship: 9000, note: 'Pedido web' },
+        { pid: 15, qty: 1, pay: 'modo', time: '16:20', note: 'QR MODO' },
+        { pid: 8, qty: 2, pay: 'mercadopago', time: '17:45', ship: 3000, note: 'Envío moto' }
       ],
       expenses: [{ cat: 'Embalaje discreto / Bolsas', amount: 8500, pay: 'efectivo', time: '13:15', note: 'Bolsas kraft' }]
     },
@@ -241,7 +265,8 @@ function buildLocalDemoSeed() {
       openingCash: 30000, openedAt: '10:00',
       sales: [
         { pid: 4, qty: 1, pay: 'credito', time: '11:30', note: '3 cuotas' },
-        { pid: 11, qty: 1, pay: 'efectivo', time: '15:45', note: '' }
+        { pid: 11, qty: 1, pay: 'efectivo', time: '15:45', note: '' },
+        { pid: 18, qty: 2, pay: 'mercadopago', time: '17:10', ship: 5000, note: '' }
       ],
       expenses: [{ cat: 'Cadetería / Envíos locales', amount: 5000, pay: 'efectivo', time: '16:10', note: 'Moto envío' }]
     },
@@ -249,14 +274,15 @@ function buildLocalDemoSeed() {
       openingCash: 25000, openedAt: '09:45',
       sales: [
         { pid: 1, qty: 1, pay: 'efectivo', time: '10:50', note: '' },
-        { pid: 9, qty: 1, pay: 'transferencia', time: '12:15', disc: 10, note: '10% OFF' }
+        { pid: 9, qty: 1, pay: 'transferencia', time: '12:15', disc: 10, note: '10% OFF' },
+        { pid: 3, qty: 1, pay: 'debito', time: '16:40', note: '' }
       ],
       expenses: []
     },
     online: {
       openingCash: 0, openedAt: '09:00',
       sales: [
-        { pid: 2, qty: 1, pay: 'transferencia', time: '09:40', disc: 10, note: 'Tiendanube #4821' },
+        { pid: 2, qty: 1, pay: 'pagina', time: '09:40', ship: 9000, note: 'Tiendanube #4821' },
         { pid: 22, qty: 1, pay: 'mercadopago', time: '13:05', note: 'Gift Card' }
       ],
       expenses: [{ cat: 'Embalaje discreto / Bolsas', amount: 12000, pay: 'transferencia', time: '14:00', note: 'Cajas Andreani' }]
@@ -292,6 +318,7 @@ function buildLocalDemoSeed() {
         discountAmount: prod.price * s.qty - amount,
         discountPct: disc,
         amount,
+        shippingAmount: s.ship || 0,
         paymentMethod: s.pay,
         note: s.note || '',
         user: cashierByBranch[branch.id]
@@ -314,6 +341,7 @@ function buildLocalDemoSeed() {
         discountAmount: 0,
         discountPct: 0,
         amount: e.amount,
+        shippingAmount: 0,
         paymentMethod: e.pay,
         note: e.note || '',
         user: cashierByBranch[branch.id]
@@ -323,5 +351,5 @@ function buildLocalDemoSeed() {
 
   closures.reverse();
 
-  return { version: 2, users, products, registers, movements, closures };
+  return { version: 3, users, products, registers, movements, closures };
 }

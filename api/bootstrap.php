@@ -50,13 +50,13 @@ foreach ($regRows as $r) {
   ];
 }
 
-// Movimientos (últimos 60 días para rendimiento ágil)
-$sinceDate = date('Y-m-d', strtotime('-60 days'));
+// Movimientos (últimos 90 días para cubrir planillas mensuales)
+$sinceDate = date('Y-m-d', strtotime('-90 days'));
 if ($isOwner) {
-  $stmt = $db->prepare('SELECT * FROM movements WHERE mov_date >= ? ORDER BY mov_date DESC, id DESC LIMIT 1000');
+  $stmt = $db->prepare('SELECT * FROM movements WHERE mov_date >= ? ORDER BY mov_date DESC, id DESC LIMIT 2000');
   $stmt->execute([$sinceDate]);
 } else {
-  $stmt = $db->prepare('SELECT * FROM movements WHERE branch_id = ? AND mov_date >= ? ORDER BY mov_date DESC, id DESC LIMIT 500');
+  $stmt = $db->prepare('SELECT * FROM movements WHERE branch_id = ? AND mov_date >= ? ORDER BY mov_date DESC, id DESC LIMIT 1000');
   $stmt->execute([$user['branchId'], $sinceDate]);
 }
 $movements = array_map('formatMovementRow', $stmt->fetchAll());

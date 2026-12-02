@@ -24,17 +24,18 @@ if ($method === 'POST') {
   $discountAmount = max(0, (int)($body['discountAmount'] ?? 0));
   $discountPct = min(100, max(0, (int)($body['discountPct'] ?? 0)));
   $amount = max(0, (int)($body['amount'] ?? 0));
+  $shippingAmount = max(0, (int)($body['shippingAmount'] ?? 0));
   $paymentMethod = trim((string)($body['paymentMethod'] ?? 'efectivo'));
   $note = mb_substr(trim((string)($body['note'] ?? '')), 0, 255);
 
-  $allowedPayments = ['efectivo', 'transferencia', 'debito', 'credito', 'mercadopago'];
+  $allowedPayments = ['efectivo', 'credito', 'debito', 'gocuotas', 'transferencia', 'modo', 'pagina', 'mercadopago'];
   if (!in_array($paymentMethod, $allowedPayments, true)) {
     jsonError('Medio de pago inválido.', 400);
   }
   if ($productName === '') {
     jsonError('Ingresá un producto o concepto.', 400);
   }
-  if ($amount <= 0) {
+  if ($amount <= 0 && $shippingAmount <= 0) {
     jsonError('El monto debe ser mayor a 0.', 400);
   }
 
@@ -60,13 +61,13 @@ if ($method === 'POST') {
     INSERT INTO movements (
       branch_id, mov_date, mov_time, type, product_id, product_name, category,
       quantity, unit_price, discount_type, discount_value, discount_amount, discount_pct,
-      amount, payment_method, note, user_id, user_name
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      amount, shipping_amount, payment_method, note, user_id, user_name
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ');
   $ins->execute([
     $branchId, $movDate, $movTime, $type, $productId, $productName, $category,
     $quantity, $unitPrice, $discountType, $discountValue, $discountAmount, $discountPct,
-    $amount, $paymentMethod, $note, $user['id'], $user['name']
+    $amount, $shippingAmount, $paymentMethod, $note, $user['id'], $user['name']
   ]);
 
   $newId = (int)$db->lastInsertId();

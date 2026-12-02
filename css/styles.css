@@ -1506,6 +1506,239 @@ button {
   box-shadow: var(--shadow-xs);
 }
 
+/* ==========================================================================
+   Planilla Mensual de Facturación (Estilo Excel Moderno)
+   ========================================================================== */
+
+.planilla-month-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+}
+
+.planilla-month-nav button {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 1rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--transition), color var(--transition);
+}
+
+.planilla-month-nav button:hover {
+  background: var(--color-surface-subtle);
+  color: var(--color-text);
+}
+
+.planilla-month-label {
+  min-width: 132px;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-text);
+  padding: 0 6px;
+}
+
+.planilla-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.planilla-tab {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: var(--radius-full);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  transition: all var(--transition);
+}
+
+.planilla-tab:hover {
+  border-color: var(--color-primary-border);
+  color: var(--color-primary);
+}
+
+.planilla-tab.active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #FFFFFF;
+}
+
+.planilla-card {
+  padding: 0;
+  overflow: hidden;
+}
+
+.planilla-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-height: 68vh;
+  overflow-y: auto;
+}
+
+.planilla-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8rem;
+}
+
+.planilla-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: #1E293B;
+  color: #F8FAFC;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  padding: 10px 10px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid #334155;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.planilla-table thead th.col-day,
+.planilla-table thead th.col-num {
+  text-align: left;
+  position: sticky;
+  z-index: 6;
+  background: #0F172A;
+}
+
+.planilla-table thead th.col-day,
+.planilla-table tbody td.col-day,
+.planilla-table tfoot td.col-day {
+  left: 0;
+  min-width: 82px;
+}
+
+.planilla-table thead th.col-num,
+.planilla-table tbody td.col-num,
+.planilla-table tfoot td.col-num {
+  left: 82px;
+  min-width: 38px;
+  text-align: center;
+  border-right: 2px solid var(--color-border-strong);
+}
+
+.planilla-table thead th.col-ship {
+  background: #334155;
+  color: #CBD5E1;
+}
+
+.planilla-table thead th.col-total {
+  background: var(--color-primary);
+  color: #FFFFFF;
+}
+
+.planilla-table tbody td {
+  padding: 8px 10px;
+  text-align: right;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--color-border);
+  border-right: 1px solid #F1F5F9;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  color: var(--color-text);
+  background: var(--color-surface);
+}
+
+.planilla-table tbody tr:nth-child(even) td {
+  background: #FAFBFC;
+}
+
+.planilla-table tbody td.col-day {
+  position: sticky;
+  z-index: 2;
+  text-align: left;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  color: var(--color-text-secondary);
+}
+
+.planilla-table tbody td.col-num {
+  position: sticky;
+  z-index: 2;
+  font-weight: 700;
+  color: var(--color-text);
+}
+
+.planilla-table tbody td.cell-zero {
+  color: #CBD5E1;
+}
+
+.planilla-table tbody td.col-total {
+  font-weight: 700;
+  color: var(--color-primary);
+  background: #FFF7F8;
+}
+
+.planilla-table tbody tr.has-sales {
+  cursor: pointer;
+}
+
+.planilla-table tbody tr.has-sales:hover td {
+  background: var(--color-primary-soft);
+}
+
+.planilla-table tbody tr.is-today td.col-day,
+.planilla-table tbody tr.is-today td.col-num {
+  color: var(--color-primary);
+}
+
+.planilla-table tfoot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: #F1F5F9;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 0.82rem;
+  text-align: right;
+  padding: 11px 10px;
+  white-space: nowrap;
+  border-top: 2px solid var(--color-border-strong);
+  border-right: 1px solid var(--color-border);
+  color: var(--color-text);
+}
+
+.planilla-table tfoot td.col-day {
+  z-index: 7;
+  font-family: var(--font-sans);
+  text-align: left;
+  background: #E2E8F0;
+}
+
+.planilla-table tfoot td.col-num {
+  z-index: 7;
+  background: #E2E8F0;
+}
+
+.planilla-table tfoot td.col-total {
+  background: var(--color-primary);
+  color: #FFFFFF;
+}
+
 /* Toast */
 .toast-container {
   position: fixed;

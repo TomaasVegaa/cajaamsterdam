@@ -77,9 +77,12 @@ if ($action === 'close') {
     $totalExpenses = 0;
     $byPayment = [
       'efectivo' => 0,
-      'transferencia' => 0,
-      'debito' => 0,
       'credito' => 0,
+      'debito' => 0,
+      'gocuotas' => 0,
+      'transferencia' => 0,
+      'modo' => 0,
+      'pagina' => 0,
       'mercadopago' => 0
     ];
 

@@ -127,6 +127,7 @@ function formatMovementRow(array $row): array {
     'discountAmount' => (int)$row['discount_amount'],
     'discountPct' => (int)$row['discount_pct'],
     'amount' => (int)$row['amount'],
+    'shippingAmount' => (int)($row['shipping_amount'] ?? 0),
     'paymentMethod' => $row['payment_method'],
     'note' => $row['note'] ?? '',
     'user' => $row['user_name']

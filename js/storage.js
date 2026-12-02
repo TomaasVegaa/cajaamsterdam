@@ -3,8 +3,8 @@
    con fallback automático a localStorage en Vercel demo)
    ========================================================================== */
 
-const LOCAL_STORAGE_KEY = 'amsterdam_caja_local_v2';
-const LOCAL_SESSION_KEY = 'amsterdam_caja_sess_v2';
+const LOCAL_STORAGE_KEY = 'amsterdam_caja_local_v3';
+const LOCAL_SESSION_KEY = 'amsterdam_caja_sess_v3';
 
 const Store = {
   mode: 'api', // 'api' (PHP+MySQL) | 'local' (Vercel static demo)
@@ -25,7 +25,7 @@ const Store = {
     if (raw) {
       try {
         const parsed = JSON.parse(raw);
-        if (parsed && parsed.version === 2 && Array.isArray(parsed.users)) return parsed;
+        if (parsed && parsed.version === 3 && Array.isArray(parsed.users)) return parsed;
       } catch { /* fallback to seed */ }
     }
     const seed = buildLocalDemoSeed();
