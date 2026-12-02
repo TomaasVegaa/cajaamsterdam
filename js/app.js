@@ -1379,9 +1379,7 @@ const App = {
               `).join('')}
             </select>
             <input type="search" id="catSearchInput" class="filter-select" placeholder="Buscar..." value="${escapeHTML(this.catalogSearch)}" style="width:155px;" />
-            ${this.user.role === 'owner' ? `
-              <button type="button" id="btnAddProduct" class="btn btn-primary btn-sm">${ICONS.plus} Nuevo</button>
-            ` : ''}
+            <button type="button" id="btnAddProduct" class="btn btn-primary btn-sm">${ICONS.plus} Nuevo</button>
           </div>
         </div>
 
@@ -1480,6 +1478,8 @@ const App = {
         </div>
       </form>
     `);
+
+    document.getElementById('newProdName').focus();
 
     document.getElementById('formNewProduct').addEventListener('submit', (e) => {
       e.preventDefault();
