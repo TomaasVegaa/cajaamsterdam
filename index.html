@@ -77,16 +77,23 @@
     <!-- Desktop Fixed Sidebar -->
     <aside class="sidebar" aria-label="Navegación principal">
       <div class="sidebar-brand">
-        <div class="topbar-brand-icon" aria-hidden="true">
+        <div class="sidebar-brand-left">
+          <div class="topbar-brand-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="2" y="5" width="20" height="14" rx="2" />
+              <path d="M2 10h20" />
+            </svg>
+          </div>
+          <div class="sidebar-brand-text">
+            <h2>Amsterdam</h2>
+            <span>Caja</span>
+          </div>
+        </div>
+        <button type="button" id="btnToggleSidebar" class="icon-btn sidebar-toggle-btn" aria-label="Contraer menú" title="Contraer / Expandir menú">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="2" y="5" width="20" height="14" rx="2" />
-            <path d="M2 10h20" />
+            <polyline points="15 18 9 12 15 6" />
           </svg>
-        </div>
-        <div>
-          <h2>Amsterdam</h2>
-          <span>Caja</span>
-        </div>
+        </button>
       </div>
 
       <nav id="sidebarNav" class="sidebar-nav"></nav>
@@ -99,9 +106,9 @@
             <div id="sidebarUserRole" class="user-pill-role">Sucursal</div>
           </div>
         </div>
-        <button type="button" id="btnLogoutDesktop" class="btn btn-ghost btn-sm btn-block" style="justify-content:flex-start;">
+        <button type="button" id="btnLogoutDesktop" class="btn btn-ghost btn-sm btn-block sidebar-logout-btn" title="Salir">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-          Salir
+          <span>Salir</span>
         </button>
       </div>
     </aside>

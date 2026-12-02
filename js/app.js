@@ -104,6 +104,21 @@ const App = {
     document.getElementById('btnLogoutDesktop').addEventListener('click', () => this.logout());
     document.getElementById('btnLogoutMobile').addEventListener('click', () => this.logout());
     document.getElementById('btnSyncMobile').addEventListener('click', () => this.syncNow(true));
+
+    const appShell = document.getElementById('appShell');
+    const toggleSidebarBtn = document.getElementById('btnToggleSidebar');
+    if (localStorage.getItem('amsterdam_sidebar_collapsed') === '1') {
+      appShell.classList.add('sidebar-collapsed');
+    }
+    if (toggleSidebarBtn) {
+      toggleSidebarBtn.addEventListener('click', () => {
+        const collapsed = appShell.classList.toggle('sidebar-collapsed');
+        localStorage.setItem('amsterdam_sidebar_collapsed', collapsed ? '1' : '0');
+        toggleSidebarBtn.setAttribute('aria-label', collapsed ? 'Expandir menú' : 'Contraer menú');
+        setTimeout(() => window.dispatchEvent(new Event('resize')), 220);
+      });
+    }
+
     document.getElementById('btnUsersMobile').addEventListener('click', () => {
       if (this.user && this.user.role === 'owner') {
         this.currentView = 'usuarios';
@@ -240,7 +255,7 @@ const App = {
     const bottomNav = document.getElementById('bottomNav');
 
     sidebarNav.innerHTML = items.map(item => `
-      <button type="button" class="sidebar-item ${this.currentView === item.id ? 'active' : ''}" data-nav="${item.id}">
+      <button type="button" class="sidebar-item ${this.currentView === item.id ? 'active' : ''}" data-nav="${item.id}" title="${escapeHTML(item.label)}">
         ${item.icon}
         <span>${item.label}</span>
       </button>

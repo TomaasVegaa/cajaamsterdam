@@ -533,16 +533,43 @@ button {
     z-index: 30;
     background: var(--color-surface);
     border-right: 1px solid var(--color-border);
-    padding: 22px 14px 18px;
+    padding: 20px 12px 18px;
     overflow-y: auto;
+    overflow-x: hidden;
+    transition: width 200ms cubic-bezier(0.2, 0, 0, 1);
   }
 
   .sidebar-brand {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 2px 10px 20px;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 2px 6px 18px;
     margin-bottom: 10px;
+  }
+
+  .sidebar-brand-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .sidebar-toggle-btn {
+    flex-shrink: 0;
+    width: 30px;
+    height: 30px;
+    border: 1px solid var(--color-border);
+    background: var(--color-bg);
+    color: var(--color-text-secondary);
+  }
+
+  .sidebar-toggle-btn svg {
+    transition: transform 200ms ease;
+  }
+
+  .sidebar-logout-btn {
+    justify-content: flex-start;
   }
 
   .sidebar-brand h2 {
@@ -648,11 +675,59 @@ button {
     width: calc(100% - var(--sidebar-width));
     max-width: none;
     padding: 28px 36px 44px;
+    transition: margin-left 200ms cubic-bezier(0.2, 0, 0, 1), width 200ms cubic-bezier(0.2, 0, 0, 1);
   }
 
   .page-container {
-    max-width: 1120px;
+    max-width: 1140px;
     margin: 0 auto;
+    transition: max-width 200ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  /* Collapsed Sidebar State (Icon Rail) */
+  .app-shell.sidebar-collapsed {
+    --sidebar-width: 72px;
+  }
+
+  .app-shell.sidebar-collapsed .sidebar {
+    padding: 18px 10px;
+  }
+
+  .app-shell.sidebar-collapsed .sidebar-brand {
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 0 16px;
+  }
+
+  .app-shell.sidebar-collapsed .sidebar-brand-text,
+  .app-shell.sidebar-collapsed .sidebar-item span,
+  .app-shell.sidebar-collapsed .user-pill-info,
+  .app-shell.sidebar-collapsed .sidebar-logout-btn span {
+    display: none;
+  }
+
+  .app-shell.sidebar-collapsed .sidebar-toggle-btn svg {
+    transform: rotate(180deg);
+  }
+
+  .app-shell.sidebar-collapsed .sidebar-item {
+    justify-content: center;
+    padding: 10px;
+  }
+
+  .app-shell.sidebar-collapsed .user-pill {
+    justify-content: center;
+    padding: 6px 0;
+  }
+
+  .app-shell.sidebar-collapsed .sidebar-logout-btn {
+    justify-content: center;
+    padding: 8px;
+  }
+
+  .app-shell.sidebar-collapsed .page-container {
+    max-width: 1360px;
   }
 }
 
@@ -1732,6 +1807,204 @@ button {
 .planilla-table tfoot td.col-num {
   z-index: 7;
   background: #E2E8F0;
+}
+
+.planilla-table tfoot td.col-total {
+  background: var(--color-primary);
+  color: #FFFFFF;
+}
+
+/* ==========================================================================
+   Planilla Mensual (Réplica automática de planilla Excel)
+   ========================================================================== */
+
+.planilla-month-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  padding: 2px 4px;
+}
+
+.planilla-month-label {
+  min-width: 136px;
+  text-align: center;
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--color-text);
+}
+
+.planilla-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.planilla-tab {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--color-text-secondary);
+  font-size: 0.84rem;
+  font-weight: 600;
+  transition: all var(--transition);
+}
+
+.planilla-tab:hover {
+  border-color: var(--color-primary-border);
+  color: var(--color-primary);
+}
+
+.planilla-tab.active {
+  background: var(--color-primary);
+  border-color: var(--color-primary);
+  color: #FFFFFF;
+}
+
+.planilla-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-height: 68vh;
+  overflow-y: auto;
+}
+
+.planilla-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 0.8rem;
+}
+
+.planilla-table th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--color-secondary);
+  color: #FFFFFF;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  padding: 10px 9px;
+  text-align: right;
+  white-space: nowrap;
+  border-right: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.planilla-table th.col-day,
+.planilla-table th.col-num {
+  text-align: left;
+}
+
+.planilla-table th.col-day {
+  position: sticky;
+  left: 0;
+  z-index: 6;
+  min-width: 82px;
+}
+
+.planilla-table th.col-num {
+  position: sticky;
+  left: 82px;
+  z-index: 6;
+  min-width: 38px;
+  text-align: center;
+}
+
+.planilla-table th.col-total {
+  background: var(--color-primary);
+}
+
+.planilla-table td {
+  padding: 8px 9px;
+  border-bottom: 1px solid var(--color-border);
+  border-right: 1px solid var(--color-border);
+  text-align: right;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  background: var(--color-surface);
+}
+
+.planilla-table td.col-day {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  font-family: var(--font-sans);
+  font-weight: 600;
+  text-align: left;
+  color: var(--color-text);
+  min-width: 82px;
+}
+
+.planilla-table td.col-num {
+  position: sticky;
+  left: 82px;
+  z-index: 2;
+  text-align: center;
+  color: var(--color-text-muted);
+  font-weight: 600;
+  min-width: 38px;
+  box-shadow: 2px 0 6px rgba(15, 23, 42, 0.04);
+}
+
+.planilla-table td.cell-empty {
+  color: #CBD5E1;
+}
+
+.planilla-table td.col-ship {
+  color: var(--color-text-secondary);
+  background: #FAFBFD;
+}
+
+.planilla-table td.col-total {
+  font-weight: 700;
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.planilla-table tbody tr.is-today td {
+  background: #FFFBEB;
+}
+.planilla-table tbody tr.is-today td.col-total {
+  background: #FDE68A;
+  color: #78350F;
+}
+
+.planilla-table tbody tr.has-sales {
+  cursor: pointer;
+}
+
+.planilla-table tbody tr.has-sales:hover td {
+  background: var(--color-primary-soft);
+}
+
+.planilla-table tfoot td {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  background: #F1F5F9;
+  color: var(--color-text);
+  font-weight: 700;
+  border-top: 2px solid var(--color-border-strong);
+  padding: 10px 9px;
+}
+
+.planilla-table tfoot td.col-day {
+  z-index: 7;
+  background: #F1F5F9;
+}
+
+.planilla-table tfoot td.col-num {
+  z-index: 7;
+  background: #F1F5F9;
 }
 
 .planilla-table tfoot td.col-total {
