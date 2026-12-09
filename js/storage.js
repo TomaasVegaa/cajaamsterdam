@@ -1,13 +1,21 @@
 /* ==========================================================================
-   Amsterdam Love Store — Cliente Híbrido (PHP + MySQL en XAMPP/Hostinger,
-   con fallback automático a localStorage en Vercel demo)
+   Amsterdam Love Store — Cliente Híbrido
+   1. PHP + MySQL (XAMPP local / Hostinger)
+   2. Supabase Cloud PostgreSQL (Vercel — sincronizado PC ↔ Celular)
+   3. Fallback localStorage (solo si no hay PHP ni Supabase configurado)
    ========================================================================== */
 
+const SUPABASE_CONFIG = {
+  url: 'https://suxjekulhznpkqgvuisc.supabase.co',
+  publishableKey: 'sb_publishable_L38O_SGopgISeJJxm7tjnw_5xG6fvrU'
+};
+
+const SB_TOKEN_KEY = 'amsterdam_sb_token_v1';
 const LOCAL_STORAGE_KEY = 'amsterdam_caja_local_v3';
 const LOCAL_SESSION_KEY = 'amsterdam_caja_sess_v3';
 
 const Store = {
-  mode: 'api', // 'api' (PHP+MySQL) | 'local' (Vercel static demo)
+  mode: 'supabase', // 'api' (PHP+MySQL) | 'supabase' (Vercel+Supabase) | 'local'
   state: {
     serverDate: null,
     serverTime: null,
@@ -17,6 +25,50 @@ const Store = {
     movements: [],
     closures: [],
     users: []
+  },
+
+  /* ---------- Supabase RPC Helper ---------- */
+  _getSbToken() {
+    return localStorage.getItem(SB_TOKEN_KEY) || '';
+  },
+
+  _setSbToken(token) {
+    if (!token) localStorage.removeItem(SB_TOKEN_KEY);
+    else localStorage.setItem(SB_TOKEN_KEY, token);
+  },
+
+  async sbRpc(fnName, params = {}) {
+    const base = SUPABASE_CONFIG.url.replace(/\/+$/, '');
+    const res = await fetch(`${base}/rest/v1/rpc/${fnName}`, {
+      method: 'POST',
+      headers: {
+        'apikey': SUPABASE_CONFIG.publishableKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(params)
+    });
+
+    let data = null;
+    try {
+      data = await res.json();
+    } catch {
+      throw new Error('Respuesta inválida de Supabase.');
+    }
+
+    if (!res.ok) {
+      if (data && data.code === 'PGRST202') {
+        throw new Error('Falta ejecutar database/supabase_schema.sql en el SQL Editor de Supabase.');
+      }
+      throw new Error(data?.message || data?.error || `Error de Supabase (${res.status})`);
+    }
+
+    if (data && data.ok === false) {
+      const err = new Error(data.error || 'Error en la operación.');
+      err.status = data.status || 400;
+      throw err;
+    }
+
+    return data;
   },
 
   /* ---------- Local Fallback Helpers ---------- */
@@ -42,7 +94,7 @@ const Store = {
     return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   },
 
-  /* ---------- HTTP API Helper ---------- */
+  /* ---------- PHP API Helper ---------- */
   async api(url, options = {}) {
     const res = await fetch(url, {
       credentials: 'same-origin',
@@ -71,33 +123,60 @@ const Store = {
 
   /* ---------- Auth & Mode Auto-Detection ---------- */
   async checkSession() {
+    // 1. Detectar si corre en servidor PHP + MySQL (XAMPP / Hostinger)
     try {
       const data = await this.api('api/auth.php', { method: 'GET' });
       this.mode = 'api';
       this.state.user = data.user || null;
       return this.state.user;
     } catch (err) {
-      if (err.noPhp || err.name === 'TypeError' || err.name === 'SyntaxError') {
-        this.mode = 'local';
-        const db = this._getLocalDB();
-        try {
-          const saved = JSON.parse(localStorage.getItem(LOCAL_SESSION_KEY) || 'null');
-          if (saved && saved.userId) {
-            const u = db.users.find(x => x.id === saved.userId && x.active);
-            if (u) {
-              this.state.user = { id: u.id, username: u.username, name: u.name, role: u.role, branchId: u.branchId };
-              return this.state.user;
-            }
-          }
-        } catch { /* ignore */ }
+      if (!err.noPhp && err.name !== 'TypeError' && err.name !== 'SyntaxError') {
+        throw err;
+      }
+    }
+
+    // 2. Si no hay PHP (Vercel), usar Supabase Cloud
+    if (SUPABASE_CONFIG.url && SUPABASE_CONFIG.publishableKey) {
+      this.mode = 'supabase';
+      const token = this._getSbToken();
+      if (!token) {
         this.state.user = null;
         return null;
       }
-      throw err;
+      const data = await this.sbRpc('rpc_check_session', { p_token: token });
+      if (!data.user) this._setSbToken('');
+      this.state.user = data.user || null;
+      return this.state.user;
     }
+
+    // 3. Fallback localStorage
+    this.mode = 'local';
+    const db = this._getLocalDB();
+    try {
+      const saved = JSON.parse(localStorage.getItem(LOCAL_SESSION_KEY) || 'null');
+      if (saved && saved.userId) {
+        const u = db.users.find(x => x.id === saved.userId && x.active);
+        if (u) {
+          this.state.user = { id: u.id, username: u.username, name: u.name, role: u.role, branchId: u.branchId };
+          return this.state.user;
+        }
+      }
+    } catch { /* ignore */ }
+    this.state.user = null;
+    return null;
   },
 
   async login(username, password) {
+    if (this.mode === 'supabase') {
+      const data = await this.sbRpc('rpc_login', {
+        p_username: username,
+        p_password: password
+      });
+      this._setSbToken(data.token);
+      this.state.user = data.user;
+      return data.user;
+    }
+
     if (this.mode === 'local') {
       const db = this._getLocalDB();
       const u = db.users.find(x => x.username === username && x.password === password && x.active);
@@ -117,7 +196,13 @@ const Store = {
   },
 
   async logout() {
-    if (this.mode === 'local') {
+    if (this.mode === 'supabase') {
+      const token = this._getSbToken();
+      if (token) {
+        try { await this.sbRpc('rpc_logout', { p_token: token }); } catch { /* ignore */ }
+      }
+      this._setSbToken('');
+    } else if (this.mode === 'local') {
       localStorage.removeItem(LOCAL_SESSION_KEY);
     } else {
       try { await this.api('api/auth.php?action=logout', { method: 'POST' }); } catch { /* ignore */ }
@@ -129,6 +214,24 @@ const Store = {
   },
 
   async load() {
+    if (this.mode === 'supabase') {
+      const data = await this.sbRpc('rpc_bootstrap', { p_token: this._getSbToken() });
+      if (Array.isArray(data.branches) && data.branches.length > 0) {
+        AMSTERDAM_CONFIG.branches = data.branches;
+      }
+      this.state = {
+        serverDate: data.serverDate,
+        serverTime: data.serverTime,
+        user: data.user,
+        products: data.products || [],
+        registers: data.registers || {},
+        movements: data.movements || [],
+        closures: data.closures || [],
+        users: data.users || []
+      };
+      return this.state;
+    }
+
     if (this.mode === 'local') {
       const db = this._getLocalDB();
       const u = this.state.user;
@@ -173,7 +276,7 @@ const Store = {
   },
 
   getTodayStr() {
-    if (this.mode === 'api' && this.state.serverDate) return this.state.serverDate;
+    if (this.mode !== 'local' && this.state.serverDate) return this.state.serverDate;
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   },
@@ -225,6 +328,16 @@ const Store = {
   },
 
   async openRegister(branchId, openingCash) {
+    if (this.mode === 'supabase') {
+      await this.sbRpc('rpc_open_register', {
+        p_token: this._getSbToken(),
+        p_branch_id: branchId,
+        p_opening_cash: Number(openingCash) || 0
+      });
+      await this.load();
+      return;
+    }
+
     if (this.mode === 'local') {
       const db = this._getLocalDB();
       db.registers[branchId] = {
@@ -247,6 +360,15 @@ const Store = {
   },
 
   async addMovement(mov) {
+    if (this.mode === 'supabase') {
+      const data = await this.sbRpc('rpc_add_movement', {
+        p_token: this._getSbToken(),
+        p_payload: mov
+      });
+      await this.load();
+      return data;
+    }
+
     if (this.mode === 'local') {
       const db = this._getLocalDB();
       const reg = db.registers[mov.branchId];
@@ -272,6 +394,15 @@ const Store = {
   },
 
   async deleteMovement(movId) {
+    if (this.mode === 'supabase') {
+      await this.sbRpc('rpc_delete_movement', {
+        p_token: this._getSbToken(),
+        p_mov_id: Number(movId)
+      });
+      await this.load();
+      return;
+    }
+
     if (this.mode === 'local') {
       const db = this._getLocalDB();
       db.movements = db.movements.filter(m => String(m.id) !== String(movId));
@@ -285,6 +416,17 @@ const Store = {
   },
 
   async closeRegister(branchId, countedCash, notes) {
+    if (this.mode === 'supabase') {
+      const data = await this.sbRpc('rpc_close_register', {
+        p_token: this._getSbToken(),
+        p_branch_id: branchId,
+        p_counted_cash: Number(countedCash) || 0,
+        p_notes: notes || ''
+      });
+      await this.load();
+      return data.closure;
+    }
+
     if (this.mode === 'local') {
       const db = this._getLocalDB();
       const summary = this.getRegisterSummary(branchId);
@@ -323,6 +465,17 @@ const Store = {
   },
 
   async addProduct(product) {
+    if (this.mode === 'supabase') {
+      const data = await this.sbRpc('rpc_add_product', {
+        p_token: this._getSbToken(),
+        p_name: product.name,
+        p_category: product.category,
+        p_price: Number(product.price) || 0
+      });
+      await this.load();
+      return data;
+    }
+
     if (this.mode === 'local') {
       const db = this._getLocalDB();
       const newProd = { id: Date.now(), ...product };
@@ -341,6 +494,16 @@ const Store = {
   },
 
   async updateProductPrice(productId, newPrice) {
+    if (this.mode === 'supabase') {
+      await this.sbRpc('rpc_update_product_price', {
+        p_token: this._getSbToken(),
+        p_id: Number(productId),
+        p_price: Number(newPrice) || 0
+      });
+      await this.load();
+      return;
+    }
+
     if (this.mode === 'local') {
       const db = this._getLocalDB();
       const p = db.products.find(x => String(x.id) === String(productId));
@@ -358,6 +521,19 @@ const Store = {
   },
 
   async createUser(payload) {
+    if (this.mode === 'supabase') {
+      const data = await this.sbRpc('rpc_create_user', {
+        p_token: this._getSbToken(),
+        p_username: payload.username,
+        p_password: payload.password,
+        p_name: payload.name,
+        p_role: payload.role,
+        p_branch_id: payload.branchId || null
+      });
+      await this.load();
+      return data;
+    }
+
     if (this.mode === 'local') {
       const db = this._getLocalDB();
       if (db.users.some(x => x.username === payload.username)) {
@@ -387,6 +563,20 @@ const Store = {
   },
 
   async updateUser(payload) {
+    if (this.mode === 'supabase') {
+      await this.sbRpc('rpc_update_user', {
+        p_token: this._getSbToken(),
+        p_id: Number(payload.id),
+        p_name: payload.name,
+        p_role: payload.role,
+        p_branch_id: payload.branchId || null,
+        p_active: !!payload.active,
+        p_password: payload.password || ''
+      });
+      await this.load();
+      return;
+    }
+
     if (this.mode === 'local') {
       const db = this._getLocalDB();
       const u = db.users.find(x => String(x.id) === String(payload.id));

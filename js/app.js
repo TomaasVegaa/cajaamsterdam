@@ -184,8 +184,8 @@ const App = {
 
   startAutoSync() {
     this.stopAutoSync();
-    if (Store.mode !== 'api') return;
-    // Sincronización automática cada 15 segundos entre PC y celular (modo PHP+MySQL)
+    if (Store.mode === 'local') return;
+    // Sincronización automática cada 15 segundos entre PC y celular (PHP+MySQL o Supabase)
     this._syncTimer = setInterval(() => {
       if (document.hidden) return;
       if (document.getElementById('modalRoot').innerHTML !== '') return;
