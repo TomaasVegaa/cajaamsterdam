@@ -86,21 +86,6 @@ const App = {
       }
     });
 
-    document.querySelectorAll('[data-quick-login]').forEach(btn => {
-      btn.addEventListener('click', async () => {
-        const uname = btn.getAttribute('data-quick-login');
-        const errEl = document.getElementById('loginError');
-        errEl.classList.add('hidden');
-        try {
-          const user = await Store.login(uname, '1234');
-          await this.enterApp(user);
-        } catch (err) {
-          errEl.textContent = err.message || 'No se pudo ingresar con acceso rápido (cambiaste la contraseña).';
-          errEl.classList.remove('hidden');
-        }
-      });
-    });
-
     document.getElementById('btnLogoutDesktop').addEventListener('click', () => this.logout());
     document.getElementById('btnLogoutMobile').addEventListener('click', () => this.logout());
     document.getElementById('btnSyncMobile').addEventListener('click', () => this.syncNow(true));
@@ -404,8 +389,8 @@ const App = {
 
         <section class="branch-grid">
           ${AMSTERDAM_CONFIG.branches.map(b => {
-            const s = Store.getRegisterSummary(b.id);
-            return `
+      const s = Store.getRegisterSummary(b.id);
+      return `
               <div class="branch-card" data-open-branch="${b.id}" role="button" tabindex="0">
                 <div class="branch-card-top">
                   <div class="branch-name">${escapeHTML(b.shortName)}</div>
@@ -426,7 +411,7 @@ const App = {
                 </div>
               </div>
             `;
-          }).join('')}
+    }).join('')}
         </section>
 
         <section class="charts-grid">
@@ -477,8 +462,8 @@ const App = {
             ${topProducts.length === 0 ? `<div class="empty-state">Sin ventas en este período.</div>` : `
               <div class="ranking-list">
                 ${topProducts.map((p, idx) => {
-                  const pct = Math.max(8, Math.round((p.total / maxProdTotal) * 100));
-                  return `
+      const pct = Math.max(8, Math.round((p.total / maxProdTotal) * 100));
+      return `
                     <div class="ranking-item">
                       <div class="ranking-row">
                         <div class="ranking-name">
@@ -494,7 +479,7 @@ const App = {
                       </div>
                     </div>
                   `;
-                }).join('')}
+    }).join('')}
               </div>
             `}
           </div>
@@ -508,9 +493,9 @@ const App = {
             ` : `
               <div class="movement-list">
                 ${recentVariance.map(c => {
-                  const br = Store.getBranch(c.branchId);
-                  const isNeg = c.difference < 0;
-                  return `
+      const br = Store.getBranch(c.branchId);
+      const isNeg = c.difference < 0;
+      return `
                     <div class="movement-item" style="padding:10px 12px;">
                       <div>
                         <div class="movement-title">${escapeHTML(br ? br.shortName : c.branchId)}</div>
@@ -521,7 +506,7 @@ const App = {
                       </span>
                     </div>
                   `;
-                }).join('')}
+    }).join('')}
               </div>
             `}
           </div>
@@ -673,9 +658,9 @@ const App = {
           ` : `
             <div class="movement-list">
               ${filteredMovs.map(m => {
-                const pay = Store.getPayment(m.paymentMethod);
-                const isInc = m.type === 'ingreso';
-                return `
+      const pay = Store.getPayment(m.paymentMethod);
+      const isInc = m.type === 'ingreso';
+      return `
                   <div class="movement-item">
                     <div class="movement-left">
                       <div class="movement-icon ${m.type}" aria-hidden="true">
@@ -705,7 +690,7 @@ const App = {
                     </div>
                   </div>
                 `;
-              }).join('')}
+    }).join('')}
             </div>
           `}
         </section>
@@ -1618,10 +1603,10 @@ const App = {
                     <td class="col-day">${r.dayName}</td>
                     <td class="col-num">${r.dayNum}</td>
                     ${cols.map(c => {
-                      const v = r.vals[c.key];
-                      const cls = [c.isShip ? 'col-ship' : '', v === 0 ? 'cell-empty' : ''].filter(Boolean).join(' ');
-                      return `<td class="${cls}">${fmtCell(v)}</td>`;
-                    }).join('')}
+      const v = r.vals[c.key];
+      const cls = [c.isShip ? 'col-ship' : '', v === 0 ? 'cell-empty' : ''].filter(Boolean).join(' ');
+      return `<td class="${cls}">${fmtCell(v)}</td>`;
+    }).join('')}
                     <td class="col-total ${r.rowTotal === 0 ? 'cell-empty' : ''}">${fmtCell(r.rowTotal)}</td>
                   </tr>
                 `).join('')}
@@ -1684,8 +1669,8 @@ const App = {
       </div>
       <div class="movement-list" style="max-height:55vh;overflow-y:auto;">
         ${row.movs.map(m => {
-          const pay = Store.getPayment(m.paymentMethod);
-          return `
+      const pay = Store.getPayment(m.paymentMethod);
+      return `
             <div class="movement-item" style="padding:9px 11px;">
               <div class="movement-info">
                 <div class="movement-title">
@@ -1703,7 +1688,7 @@ const App = {
               </div>
             </div>
           `;
-        }).join('')}
+    }).join('')}
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-primary" data-close-modal>Cerrar</button>
@@ -1783,13 +1768,13 @@ const App = {
                 </thead>
                 <tbody>
                   ${closures.map(c => {
-                    const br = Store.getBranch(c.branchId);
-                    const diffBadge = c.difference === 0
-                      ? `<span class="badge badge-success mono">$ 0</span>`
-                      : (c.difference > 0
-                        ? `<span class="badge badge-warning mono">+${formatARS(c.difference)}</span>`
-                        : `<span class="badge badge-danger mono">${formatARS(c.difference)}</span>`);
-                    return `
+      const br = Store.getBranch(c.branchId);
+      const diffBadge = c.difference === 0
+        ? `<span class="badge badge-success mono">$ 0</span>`
+        : (c.difference > 0
+          ? `<span class="badge badge-warning mono">+${formatARS(c.difference)}</span>`
+          : `<span class="badge badge-danger mono">${formatARS(c.difference)}</span>`);
+      return `
                       <tr>
                         <td class="mono" style="white-space:nowrap;">${formatDateShort(c.date)} <span style="color:var(--color-text-muted);font-size:0.75rem;">${escapeHTML(c.closedAt)}</span></td>
                         <td><strong>${escapeHTML(br ? br.shortName : c.branchId)}</strong></td>
@@ -1802,7 +1787,7 @@ const App = {
                         </td>
                       </tr>
                     `;
-                  }).join('')}
+    }).join('')}
                 </tbody>
               </table>
             </div>
@@ -1935,8 +1920,8 @@ const App = {
               </thead>
               <tbody>
                 ${filtered.map(p => {
-                  const st = soldMap[p.id] || { qty: 0, total: 0 };
-                  return `
+      const st = soldMap[p.id] || { qty: 0, total: 0 };
+      return `
                     <tr>
                       <td><strong>${escapeHTML(p.name)}</strong></td>
                       <td><span class="badge badge-neutral">${escapeHTML(p.category)}</span></td>
@@ -1948,7 +1933,7 @@ const App = {
                       ` : ''}
                     </tr>
                   `;
-                }).join('')}
+    }).join('')}
               </tbody>
             </table>
           </div>
@@ -2071,8 +2056,8 @@ const App = {
               </thead>
               <tbody>
                 ${users.map(u => {
-                  const brLabel = u.role === 'owner' ? 'Dueño (Todas)' : Store.getBranch(u.branchId).shortName;
-                  return `
+      const brLabel = u.role === 'owner' ? 'Dueño (Todas)' : Store.getBranch(u.branchId).shortName;
+      return `
                     <tr>
                       <td><strong>${escapeHTML(u.name)}</strong></td>
                       <td class="mono">${escapeHTML(u.username)}</td>
@@ -2087,7 +2072,7 @@ const App = {
                       </td>
                     </tr>
                   `;
-                }).join('')}
+    }).join('')}
               </tbody>
             </table>
           </div>
